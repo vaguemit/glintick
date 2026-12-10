@@ -4,11 +4,28 @@
 import fs from 'node:fs';
 import type { Alert } from '../src/alertsEngine.ts';
 
-export type Device = { pushToken?: string; alerts: Alert[]; updatedAt: number };
+/** One alert owner: a signed-in account (id "u:<user id>", any number of phones) or a signed-out phone. */
+export type Device = {
+  /** Every phone that should get this owner's notifications, most recent first. */
+  pushTokens?: string[];
+  /** Older single-phone records; read through pushTokensOf(). */
+  pushToken?: string;
+  alerts: Alert[];
+  updatedAt: number;
+};
+
+export const MAX_PUSH_TOKENS = 10;
+
+export const pushTokensOf = (d: Device): string[] => d.pushTokens ?? (d.pushToken ? [d.pushToken] : []);
+
+/** Adds a phone's token (moving it to the front), keeping at most MAX_PUSH_TOKENS. */
+export const withPushToken = (tokens: string[], token: string | undefined): string[] =>
+  token ? [token, ...tokens.filter((t) => t !== token)].slice(0, MAX_PUSH_TOKENS) : tokens;
 
 export interface DeviceStore {
   get(id: string): Promise<Device | undefined>;
   put(id: string, device: Device): Promise<void>;
+  delete(id: string): Promise<void>;
   /** Every device that has at least one trigger the alert loop should check. */
   withActiveAlerts(): Promise<[string, Device][]>;
   /** Save devices whose triggers the alert loop changed (fired, re-armed for repeat). */
@@ -43,6 +60,11 @@ export class FileDeviceStore implements DeviceStore {
     this.devices[id] = device;
     this.schedule();
   }
+  async delete(id: string) {
+    if (!(id in this.devices)) return;
+    delete this.devices[id];
+    this.schedule();
+  }
   async withActiveAlerts() {
     return Object.entries(this.devices).filter(([, d]) => d.alerts.some(isLive));
   }
@@ -53,7 +75,12 @@ export class FileDeviceStore implements DeviceStore {
   async forgetPushTokens(tokens: string[]) {
     if (!tokens.length) return;
     const dead = new Set(tokens);
-    for (const d of Object.values(this.devices)) if (d.pushToken && dead.has(d.pushToken)) d.pushToken = undefined;
+    for (const d of Object.values(this.devices)) {
+      const tokens = pushTokensOf(d);
+      if (!tokens.some((t) => dead.has(t))) continue;
+      d.pushTokens = tokens.filter((t) => !dead.has(t));
+      d.pushToken = undefined;
+    }
     this.schedule();
   }
   async stats() {
@@ -80,4 +107,19 @@ export class FileDeviceStore implements DeviceStore {
     fs.writeFileSync(tmp, JSON.stringify(this.devices, null, 2));
     fs.renameSync(tmp, this.file);
   }
+}
+
+/**
+ * A phone's upload of its full trigger list, merged with what the server holds: the server's
+ * fired state wins for triggers it already knows, unless the phone re-armed that trigger.
+ */
+export function mergeIncomingAlerts(prev: Alert[] | undefined, incoming: unknown, rearmed: unknown): Alert[] {
+  const list: Alert[] = Array.isArray(incoming) ? (incoming as Alert[]).slice(0, 500) : prev ?? [];
+  const rearm = new Set(Array.isArray(rearmed) ? (rearmed as string[]) : []);
+  return list.map((a) => {
+    const s = prev?.find((x) => x.id === a.id);
+    if (!s) return a;
+    if (a.active && !s.active && (a.firedAt ?? 0) <= (s.firedAt ?? 0) && !rearm.has(a.id)) return s;
+    return a;
+  });
 }
