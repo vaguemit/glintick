@@ -22,17 +22,17 @@ function WatchlistWidget({ rows, updatedAt, compact }: { rows: WidgetRow[]; upda
       style={{ height: 'match_parent', width: 'match_parent', backgroundColor: BG, borderRadius: 18, padding: 12, flexDirection: 'column' }}
     >
       <FlexWidget style={{ width: 'match_parent', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 6 }}>
-        <TextWidget text="StockPulse" style={{ fontSize: 13, color: AMBER, fontWeight: '700' }} />
+        <TextWidget text="Glintick" style={{ fontSize: 13, color: AMBER, fontWeight: '700' }} />
         <TextWidget text={time} style={{ fontSize: 11, color: DIM, fontFamily: MONO }} />
       </FlexWidget>
       {rows.length === 0 ? (
-        <TextWidget text="Open StockPulse to load your watchlist" style={{ fontSize: 12, color: DIM }} />
+        <TextWidget text="Open Glintick to load your watchlist" style={{ fontSize: 12, color: DIM }} />
       ) : (
         rows.slice(0, compact ? 3 : 6).map((r) => (
           <FlexWidget
             key={r.symbol}
             clickAction="OPEN_URI"
-            clickActionData={{ uri: `stockpulse://stock/${encodeURIComponent(r.symbol)}` }}
+            clickActionData={{ uri: `glintick://stock/${encodeURIComponent(r.symbol)}` }}
             style={{ width: 'match_parent', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 5 }}
           >
             <TextWidget text={r.label} style={{ fontSize: 13, color: TEXT, fontWeight: '700' }} maxLines={1} truncate="END" />
