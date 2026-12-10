@@ -34,6 +34,7 @@ import {
   syncAlerts,
 } from './server';
 import { updateWidget } from './widget';
+import { applyLive, liveStream } from './stream';
 import type { SyncData } from './cloud/merge';
 
 const CURRENCY_KEY = 'sp.displayCurrency';
@@ -133,7 +134,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     const snaps = await fetchSnapshotsCached(allSyms, { ttlMs: 12_000, force }).catch(() => ({} as Record<string, Snapshot>));
     if (Object.keys(snaps).length) {
-      setSnapshots((prev) => ({ ...prev, ...snaps }));
+      // Polled prices can be delayed; keep any newer streamed price on top.
+      setSnapshots((prev) => liveStream.overlay({ ...prev, ...snaps }));
     }
 
     // Keep the home-screen widget in step with the first watchlist.
@@ -165,8 +167,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     const srv = serverRef.current;
     if (srv.cfg && srv.health?.ok) {
-      // Live NSE/BSE prices from the server's broker feed replace delayed Yahoo prices.
-      if (srv.health.live) {
+      // Live NSE/BSE prices from the server's broker feed replace delayed Yahoo prices
+      // (only needed when the price socket isn't carrying them).
+      if (srv.health.live && !liveStream.connected) {
         const indian = allSyms.filter(isIndianListing);
         fetchLiveQuotes(indian)
           .then((live) => {
@@ -454,6 +457,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     () => ({ watchlists, lots, alerts, settings: { displayCurrency } }),
     [watchlists, lots, alerts, displayCurrency],
   );
+
+  // Live NSE/BSE prices over the server's socket, when the server streams them.
+  const streaming = Boolean(server.cfg && server.health?.ok && server.health.stream);
+  useEffect(() => {
+    liveStream.configure(streaming && server.cfg ? { url: server.cfg.url, key: server.cfg.key } : null);
+  }, [streaming, server.cfg]);
+  const streamSymbols = useMemo(
+    () => [...new Set([...activeSymbols, ...TAPE_SYMBOLS, ...lots.map((l) => l.symbol)])].filter(isIndianListing),
+    [activeSymbols, lots],
+  );
+  useEffect(() => {
+    liveStream.setSymbols('store', streaming ? streamSymbols : []);
+  }, [streaming, streamSymbols]);
+  useEffect(() => liveStream.onTicks((ticks) => setSnapshots((prev) => applyLive(prev, ticks))), []);
 
   const usdInrRate = snapshots['USDINR=X']?.price ?? null;
   const portfolio = useMemo(
