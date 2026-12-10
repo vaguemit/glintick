@@ -21,6 +21,8 @@ export type ServerHealth = {
   login?: boolean;
   /** The server only serves signed-in users. */
   loginRequired?: boolean;
+  /** Present when the server streams NSE/BSE prices (Angel One WebSocket). */
+  stream?: { connected: boolean; tokens: number; error: string | null } | null;
   error?: string;
 };
 export type LiveSnap = Snapshot & { source: 'angel' | 'yahoo' };
@@ -35,6 +37,8 @@ export const setAuthTokenProvider = (fn: (() => Promise<string | null>) | null) 
   tokenProvider = fn;
 };
 const authToken = () => (tokenProvider ? tokenProvider().catch(() => null) : Promise.resolve(null));
+/** The current sign-in token (or null), for the live price socket. */
+export const currentAuthToken = authToken;
 
 export async function loadServerConfig(): Promise<ServerConfig | null> {
   const raw = await AsyncStorage.getItem(CFG_KEY);
