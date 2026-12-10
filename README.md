@@ -26,7 +26,8 @@ npx expo start                                   # app (Expo Go or a dev build)
 npm run server                                   # Glintick server on :8787 (also the web-preview data proxy)
 npm run typecheck                                # app + server TypeScript
 npm run lint
-npm test                                         # unit tests (indicators, portfolio, alerts, TOTP, briefings, sync merge, server)
+npm test                                         # unit tests (indicators, portfolio, alerts, TOTP, briefings, sync, server, insights)
+npm run mcp:smoke                                # MCP server: every tool against live data
 node --experimental-strip-types scripts/smoke.ts # live check of every data source
 ```
 
@@ -50,6 +51,45 @@ No single free API covers everything. Glintick combines:
 - **Yahoo Finance** (no key): global quotes, charts, fundamentals, analysts, US options, screeners. NSE/BSE can lag up to ~15 min.
 - **Angel One SmartAPI** (free with an account): real-time NSE/BSE quotes. Alternatives: Upstox API (free with an account, daily browser login), Zerodha Kite Connect (₹500/mo for market data), Dhan Data API (~₹499/mo).
 - **Google News RSS** (no key): headlines.
+
+## Use Glintick from Claude (MCP server)
+`server/mcp.ts` is an MCP server, so Claude (Desktop or Claude Code) can use Glintick's data and maths. Ask things like *"How's the Indian market today?"*, *"Analyse TCS"*, *"How did HDFC Bank do after RSI fell below 30?"*, *"I have ₹5 lakh, want to risk 1%, buying Reliance at 1280 with a stop at 1240: size it and check it"*, or *"Paper-buy 10 Infosys"*.
+
+| Tool | What it does |
+|---|---|
+| `glintick_search_symbols` | Name → symbol (`HDFC Bank` → `HDFCBANK.NS`) |
+| `glintick_get_quotes` | Prices, day range, volume, 52-week range for up to 25 symbols |
+| `glintick_market_overview` | India (indices, sectors, Nifty 50 breadth, top movers), US (indices, gainers/losers/active) or global |
+| `glintick_stock_report` | Why it's moving, trend, RSI/MACD, ATR, volume, range, returns, support/resistance, valuation, analysts, results date, signal score, notes, headlines |
+| `glintick_price_history` | Daily/weekly OHLCV candles |
+| `glintick_screen` | Screen the Nifty 50 (or your list) by RSI, volume spike, distance from 52-week high, trend, score |
+| `glintick_news` | Headlines for a company or topic |
+| `glintick_test_rule` | Replay a trigger rule over the past year: how often it fired, returns 1/5/20 days later vs normal |
+| `glintick_position_size` | Quantity from capital, risk % and stop; 1R/2R/3R levels |
+| `glintick_trade_plan` | Check a trade against the stock's data: reference levels, reward-to-risk, stop vs ATR, results date, concentration |
+| `glintick_paper_order` / `_portfolio` / `_reset` | Practice trading with ₹10,00,000 and $10,000 of paper money (stored in `~/.glintick/paper.json`) |
+
+It **never places real orders**: real trades happen in your broker app. Everything it returns is data and rule-based calculation, not investment advice.
+
+**Claude Desktop:** Settings → Developer → Edit Config, and add (adjust the paths if the project lives elsewhere):
+```json
+{
+  "mcpServers": {
+    "glintick": {
+      "command": "node",
+      "args": ["--import", "file:///C:/Users/Mit/StockPulse/tests/register.mjs", "--experimental-strip-types", "--no-warnings", "C:/Users/Mit/StockPulse/server/mcp.ts"]
+    }
+  }
+}
+```
+Restart Claude Desktop.
+
+**Claude Code:**
+```
+claude mcp add glintick -- node --import file:///C:/Users/Mit/StockPulse/tests/register.mjs --experimental-strip-types --no-warnings C:/Users/Mit/StockPulse/server/mcp.ts
+```
+
+Optional: set `GLINTICK_SERVER_URL` (and `GLINTICK_SERVER_KEY`) in the server's `env` to get quotes through your Glintick server, real-time for NSE/BSE when it has Angel One keys. Run `npm run mcp:smoke` to check every tool against live data.
 
 ## Accounts & cloud sync (Supabase, free tier)
 Without this the app is fully on-device, as before. To turn it on:
