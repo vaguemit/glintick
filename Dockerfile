@@ -2,7 +2,7 @@
 # Build:  docker build -t stockpulse-server .
 # Run:    docker run -d --restart unless-stopped -p 8787:8787 --env-file server/.env \
 #           -v stockpulse-data:/data stockpulse-server
-# It needs no npm packages: Node runs the TypeScript directly.
+# Node runs the TypeScript directly; the only package is ws (WebSockets) for live prices.
 FROM node:24-alpine
 
 WORKDIR /app
@@ -12,6 +12,8 @@ ENV NODE_ENV=production \
     WEB_PROXY=off
 
 COPY package.json ./
+COPY server/package.json server/package-lock.json server/
+RUN cd server && npm ci --omit=dev && npm cache clean --force
 COPY tests/register.mjs tests/register.mjs
 COPY server server
 COPY src/api.ts src/alertsEngine.ts src/briefing.ts src/indicators.ts src/

@@ -3,7 +3,7 @@ server/.env
 server/data.json
 server/data.json.tmp
 .env*
-node_modules
+**/node_modules
 .expo
 dist
 web-build
