@@ -26,13 +26,15 @@ npx expo start                                   # app (Expo Go or a dev build)
 npm run server                                   # StockPulse server on :8787 (also the web-preview data proxy)
 npm run typecheck                                # app + server TypeScript
 npm run lint
-npm test                                         # unit tests (indicators, portfolio, alerts, TOTP, briefings, sync merge)
+npm test                                         # unit tests (indicators, portfolio, alerts, TOTP, briefings, sync merge, server)
 node --experimental-strip-types scripts/smoke.ts # live check of every data source
 ```
 
 ## The server (instant alerts, live NSE/BSE, AI briefings)
 1. `copy server\.env.example server\.env` and fill in what you want (all optional).
-2. `npm run server`. Run it on your PC (phone on the same Wi-Fi) or any always-on host (Render, Railway, Fly.io, a VPS).
+2. `npm run server` on your PC (phone on the same Wi-Fi), or on an always-on host with Docker:
+   `docker build -t stockpulse-server .` then `docker run -d --restart unless-stopped -p 8787:8787 --env-file server/.env -v stockpulse-data:/data stockpulse-server`.
+   Avoid hosts whose free tier sleeps when idle; alerts need it awake. Growth plan and switches: [docs/SCALING.md](docs/SCALING.md).
 3. In the app: **Triggers → Connect server** → `http://<your-PC-IP>:8787` (set `SERVER_KEY` in `.env` and in the app if it's reachable from the internet).
 
 | Feature | What it needs | Cost |
