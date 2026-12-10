@@ -7,6 +7,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FileDeviceStore, mergeIncomingAlerts, pushTokensOf, withPushToken, type Device } from './store.ts';
 import { SupabaseAuth, bearer, type AuthUser } from './auth.ts';
+import { WebSocketServer, type WebSocket } from 'ws';
+import { AngelStream } from './angelStream.ts';
+import { PriceHub, type LiveQuote } from './prices.ts';
 import { sendPush, type PushMessage } from './push.ts';
 import { RateLimiter, clientKey } from './ratelimit.ts';
 
@@ -71,6 +74,34 @@ const angel =
     ? new AngelFeed({ apiKey: process.env.ANGEL_API_KEY, clientCode: process.env.ANGEL_CLIENT_CODE, mpin: process.env.ANGEL_MPIN, totpSecret: process.env.ANGEL_TOTP_SECRET })
     : null;
 
+// Live ticks for Indian symbols over Angel One's WebSocket (when Angel One is configured).
+// Snapshot cache: Yahoo's descriptive fields for 60 s; Yahoo prices for non-streamed symbols for 4 s,
+// so a 1-second alert loop doesn't turn into a request per second.
+const snapCache = new Map<string, { at: number; snap: Snapshot }>();
+async function snapshotsCached(symbols: string[], maxAgeMs: number): Promise<Record<string, Snapshot>> {
+  const now = Date.now();
+  const out: Record<string, Snapshot> = {};
+  const need: string[] = [];
+  for (const s of new Set(symbols)) {
+    const hit = snapCache.get(s);
+    if (hit && now - hit.at <= maxAgeMs) out[s] = hit.snap;
+    else need.push(s);
+  }
+  if (need.length) {
+    const fresh = await fetchSnapshots(need).catch(() => ({} as Record<string, Snapshot>));
+    for (const [k, v] of Object.entries(fresh)) {
+      snapCache.set(k, { at: now, snap: v });
+      out[k] = v;
+    }
+  }
+  if (snapCache.size > 20_000) for (const [k, v] of snapCache) if (now - v.at > 120_000) snapCache.delete(k);
+  return out;
+}
+
+const stream = angel ? new AngelStream((fresh) => angel.streamCredentials(fresh), { divisor: () => 1 }) : null;
+const hub = angel && stream ? new PriceHub(stream, (s) => angel.tokenOf(s), (s) => snapCache.get(s)?.snap.price) : null;
+const STREAM_TICK_MS = 1000;
+
 // ---------------------------------------------------------------- storage
 const store = new FileDeviceStore(DATA_FILE);
 
@@ -79,24 +110,46 @@ const limits = {
   briefing: new RateLimiter(6, 6), // AI summaries share one Groq quota
   quotes: new RateLimiter(120, 30),
   devices: new RateLimiter(30, 10),
+  stream: new RateLimiter(30, 10), // subscribe messages on the app socket
 };
 
 // ---------------------------------------------------------------- quotes
 type LiveSnap = Snapshot & { source: 'angel' | 'yahoo' };
 
-/** Indian symbols from Angel One when configured (real time); everything else, and any gaps, from Yahoo. */
+const streamFields = (q: LiveQuote): Partial<Snapshot> & { price: number } => ({
+  price: q.price,
+  change: q.change,
+  changePct: q.changePct,
+  ...(q.prevClose ? { prevClose: q.prevClose } : {}),
+  ...(q.open ? { open: q.open } : {}),
+  ...(q.high ? { high: q.high } : {}),
+  ...(q.low ? { low: q.low } : {}),
+  ...(q.volume ? { volume: q.volume } : {}),
+});
+
+/**
+ * Indian symbols: the live stream when it has a recent tick, else Angel One's quote API.
+ * Everything else, and any gaps, from Yahoo (briefly cached).
+ */
 async function liveQuotes(symbols: string[]): Promise<Record<string, LiveSnap>> {
   const uniq = [...new Set(symbols)].filter(Boolean);
   const out: Record<string, LiveSnap> = {};
-  const live: Record<string, Partial<Snapshot> & { price: number }> = angel ? await angel.quotes(uniq.filter(isIndianSymbol)).catch(() => ({})) : {};
-  const rest = uniq.filter((s) => !(s in live));
-  const yahoo = rest.length ? await fetchSnapshots(rest).catch(() => ({} as Record<string, Snapshot>)) : {};
+  const streamed: Record<string, Partial<Snapshot> & { price: number }> = {};
+  if (hub) for (const s of uniq) if (isIndianSymbol(s)) {
+    const q = hub.get(s);
+    if (q) streamed[s] = streamFields(q);
+  }
+  const needRest = angel ? uniq.filter((s) => isIndianSymbol(s) && !(s in streamed)) : [];
+  const rest: Record<string, Partial<Snapshot> & { price: number }> = needRest.length ? await angel!.quotes(needRest).catch(() => ({})) : {};
+  const live = { ...rest, ...streamed };
   // Yahoo carries the descriptive fields; Angel overrides the price fields where it has them.
-  const base: Record<string, Snapshot> = Object.keys(live).length ? await fetchSnapshots(Object.keys(live)).catch(() => ({} as Record<string, Snapshot>)) : {};
+  const base = Object.keys(live).length ? await snapshotsCached(Object.keys(live), 60_000) : {};
   for (const [sym, q] of Object.entries(live)) {
     const b = base[sym];
     out[sym] = { ...(b ?? { symbol: sym, name: sym, exchange: '', currency: 'INR', type: '', marketState: '', time: Date.now() }), ...q, source: 'angel' } as LiveSnap;
   }
+  const others = uniq.filter((s) => !(s in out));
+  const yahoo = others.length ? await snapshotsCached(others, 4_000) : {};
   for (const [sym, q] of Object.entries(yahoo)) out[sym] = { ...q, source: 'yahoo' };
   return out;
 }
@@ -110,18 +163,43 @@ async function dailyCandles(sym: string) {
   return candles;
 }
 
+// ---------------------------------------------------------------- live stream subscriptions
+// The stream watches Indian symbols that have triggers or are open on a phone's screen.
+const appClients = new Set<AppClient>();
+const subscribers = new Map<string, Set<AppClient>>();
+let alertSymbols: string[] = [];
+let refreshTimer: NodeJS.Timeout | null = null;
+function refreshStream() {
+  if (!hub || refreshTimer) return;
+  refreshTimer = setTimeout(async () => {
+    refreshTimer = null;
+    const syms = [...new Set([...alertSymbols, ...subscribers.keys()])].filter(isIndianSymbol);
+    await snapshotsCached(syms, 60_000).catch(() => undefined); // reference prices for unit detection
+    await hub.watch(syms).catch((e) => console.warn('stream watch failed', (e as Error).message));
+  }, 300);
+}
+
 // ---------------------------------------------------------------- alert loop
+// Every ALERT_INTERVAL_MS normally; every second while the live stream is connected, since
+// streamed prices come from memory and Yahoo prices are cached.
 const isLive = (a: Alert) => a.active || !!a.repeatMinutes;
 let lastTick = { at: 0, symbols: 0, fired: 0, ms: 0 };
 let ticking = false;
-async function tick() {
+let lastRunAt = 0;
+async function tick(force = false) {
   if (ticking || !RUN_ALERTS) return;
+  if (!force && !hub?.connected && Date.now() - lastRunAt < TICK_MS - 50) return;
   ticking = true;
+  lastRunAt = Date.now();
   const t0 = Date.now();
   try {
     const devices = await store.withActiveAlerts();
     const active = devices.flatMap(([, d]) => d.alerts.filter(isLive));
     const symbols = [...new Set(active.map((a) => a.symbol))];
+    if (symbols.join() !== alertSymbols.join()) {
+      alertSymbols = symbols;
+      refreshStream();
+    }
     if (!symbols.length) return;
     // One quote fetch per symbol, however many users watch it.
     const quotes = await liveQuotes(symbols);
@@ -162,7 +240,7 @@ async function tick() {
     ticking = false;
   }
 }
-if (RUN_ALERTS) setInterval(tick, TICK_MS);
+if (RUN_ALERTS) setInterval(() => tick(), STREAM_TICK_MS);
 
 // ---------------------------------------------------------------- http
 const PROXY_ALLOWED = /^https:\/\/(query1\.finance\.yahoo\.com|query2\.finance\.yahoo\.com|fc\.yahoo\.com|news\.google\.com)(\/|$)/;
@@ -211,8 +289,9 @@ const server = http.createServer(async (req, res) => {
         ai: aiEnabled(),
         devices: st.devices,
         alerts: st.activeAlerts,
-        intervalMs: TICK_MS,
+        intervalMs: hub?.connected ? STREAM_TICK_MS : TICK_MS,
         alertsRunning: RUN_ALERTS,
+        stream: hub ? { ...hub.status(), clients: appClients.size } : null,
         lastTick,
         auth: Boolean(SERVER_KEY),
         login: Boolean(auth),
@@ -251,7 +330,7 @@ const server = http.createServer(async (req, res) => {
         await store.put(id, { pushTokens, alerts, updatedAt: Date.now() });
         // This phone used to sync as a signed-out device: drop that copy so alerts don't fire twice.
         if (typeof body.deviceId === 'string' && /^[\w-]{8,64}$/.test(body.deviceId)) await store.delete(body.deviceId);
-        tick();
+        tick(true);
         return send(res, 200, { alerts, push: pushTokens.length > 0, phones: pushTokens.length });
       }
       if (url.pathname === '/me/push' && req.method === 'DELETE') {
@@ -283,7 +362,7 @@ const server = http.createServer(async (req, res) => {
         const merged = mergeIncomingAlerts(prev?.alerts, body.alerts, body.rearmed);
         const pushTokens = typeof body.pushToken === 'string' ? [body.pushToken] : prev ? pushTokensOf(prev) : [];
         await store.put(id, { pushTokens, alerts: merged, updatedAt: Date.now() });
-        tick();
+        tick(true);
         return send(res, 200, { alerts: merged, push: pushTokens.length > 0 });
       }
     }
@@ -318,9 +397,122 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+// ---------------------------------------------------------------- app socket: live prices to phones
+// ws(s)://<server>/stream?token=<sign-in token>&key=<SERVER_KEY>; same access rules as HTTP.
+// The phone sends {"type":"subscribe","symbols":[...]} (Indian symbols, up to 100); the server
+// sends {"type":"quotes","data":{SYMBOL:{p,c,cp,pc,o,h,l,v,s}}} at most twice a second.
+type AppClient = { ws: WebSocket; who: string; symbols: Set<string>; pending: Map<string, LiveSnapWire>; alive: boolean };
+type LiveSnapWire = { p: number; c: number; cp: number; pc?: number; o?: number; h?: number; l?: number; v?: number; s: 'angel' | 'yahoo' };
+const MAX_APP_SYMBOLS = 100;
+const MAX_SOCKETS_PER_CLIENT = 5;
+const socketsPer = new Map<string, number>();
+const wire = (q: Partial<Snapshot> & { price: number; change?: number; changePct?: number }, s: 'angel' | 'yahoo'): LiveSnapWire => ({
+  p: q.price,
+  c: q.change ?? 0,
+  cp: q.changePct ?? 0,
+  ...(q.prevClose ? { pc: q.prevClose } : {}),
+  ...(q.open ? { o: q.open } : {}),
+  ...(q.high ? { h: q.high } : {}),
+  ...(q.low ? { l: q.low } : {}),
+  ...(q.volume ? { v: q.volume } : {}),
+  s,
+});
+const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
+
+function setSubscriptions(c: AppClient, next: Set<string>) {
+  for (const s of c.symbols) if (!next.has(s)) {
+    const set = subscribers.get(s);
+    set?.delete(c);
+    if (set && !set.size) subscribers.delete(s);
+  }
+  for (const s of next) if (!c.symbols.has(s)) subscribers.set(s, (subscribers.get(s) ?? new Set()).add(c));
+  c.symbols = next;
+  refreshStream();
+}
+
+server.on('upgrade', async (req, socket, head) => {
+  const deny = (code: number, text: string) => {
+    socket.write(`HTTP/1.1 ${code} ${text}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+    socket.destroy();
+  };
+  try {
+    const url = new URL(req.url ?? '/', 'http://localhost');
+    if (url.pathname !== '/stream') return deny(404, 'Not Found');
+    if (!hub) return deny(503, 'Service Unavailable');
+    const token = url.searchParams.get('token');
+    const user = token && auth ? await auth.verify(token) : null;
+    if ((token && auth && !user) || (REQUIRE_LOGIN && !user)) return deny(401, 'Unauthorized');
+    if (!user && SERVER_KEY && url.searchParams.get('key') !== SERVER_KEY) return deny(401, 'Unauthorized');
+    const who = user ? userKey(user) : clientKey(req.socket.remoteAddress, req.headers['x-forwarded-for'], TRUST_PROXY);
+    if ((socketsPer.get(who) ?? 0) >= MAX_SOCKETS_PER_CLIENT) return deny(429, 'Too Many Requests');
+    wss.handleUpgrade(req, socket, head, (ws) => onAppClient(ws, who));
+  } catch {
+    deny(400, 'Bad Request');
+  }
+});
+
+function onAppClient(ws: WebSocket, who: string) {
+  const c: AppClient = { ws, who, symbols: new Set(), pending: new Map(), alive: true };
+  appClients.add(c);
+  socketsPer.set(who, (socketsPer.get(who) ?? 0) + 1);
+  ws.on('pong', () => (c.alive = true));
+  ws.on('message', async (raw) => {
+    if (limits.stream.take(who)) return;
+    let msg: { type?: string; symbols?: unknown };
+    try {
+      msg = JSON.parse(raw.toString());
+    } catch {
+      return;
+    }
+    if (msg.type !== 'subscribe' || !Array.isArray(msg.symbols)) return;
+    const next = new Set(msg.symbols.filter((s): s is string => typeof s === 'string' && isIndianSymbol(s)).slice(0, MAX_APP_SYMBOLS));
+    const added = [...next].filter((s) => !c.symbols.has(s));
+    setSubscriptions(c, next);
+    // Current prices right away, before the next tick arrives.
+    if (added.length) {
+      const now = await liveQuotes(added).catch(() => ({} as Record<string, LiveSnap>));
+      const data = Object.fromEntries(Object.entries(now).map(([k, v]) => [k, wire(v, v.source)]));
+      if (ws.readyState === ws.OPEN && Object.keys(data).length) ws.send(JSON.stringify({ type: 'quotes', data }));
+    }
+  });
+  ws.on('close', () => {
+    setSubscriptions(c, new Set());
+    appClients.delete(c);
+    const n = (socketsPer.get(who) ?? 1) - 1;
+    if (n > 0) socketsPer.set(who, n);
+    else socketsPer.delete(who);
+  });
+  ws.on('error', () => undefined);
+  ws.send(JSON.stringify({ type: 'hello', streaming: Boolean(hub?.connected) }));
+}
+
+hub?.on('quote', (sym: string, q: LiveQuote) => {
+  const subs = subscribers.get(sym);
+  if (!subs) return;
+  const w = wire(streamFields(q), 'angel');
+  for (const c of subs) c.pending.set(sym, w);
+});
+setInterval(() => {
+  for (const c of appClients) {
+    if (!c.pending.size || c.ws.readyState !== c.ws.OPEN) continue;
+    c.ws.send(JSON.stringify({ type: 'quotes', data: Object.fromEntries(c.pending) }));
+    c.pending.clear();
+  }
+}, 500);
+setInterval(() => {
+  for (const c of appClients) {
+    if (!c.alive) {
+      c.ws.terminate();
+      continue;
+    }
+    c.alive = false;
+    c.ws.ping();
+  }
+}, 30_000);
+
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`StockPulse server on http://0.0.0.0:${PORT}`);
-  console.log(`  live NSE/BSE: ${angel ? 'Angel One SmartAPI' : 'off (Yahoo, may be delayed) - set ANGEL_* in server/.env'}`);
+  console.log(`  live NSE/BSE: ${angel ? 'Angel One SmartAPI (streaming)' : 'off (Yahoo, may be delayed) - set ANGEL_* in server/.env'}`);
   console.log(`  AI briefings: ${aiEnabled() ? 'on' : 'off - set GROQ_API_KEY in server/.env (free)'}`);
   console.log(`  alerts: ${RUN_ALERTS ? `checked every ${TICK_MS / 1000}s` : 'off in this process (RUN_ALERTS=false)'}`);
   console.log(`  accounts: ${auth ? `Supabase sign-in${REQUIRE_LOGIN ? ' (required)' : ''}` : 'off - set SUPABASE_URL in server/.env'}`);
@@ -333,6 +525,8 @@ for (const sig of ['SIGINT', 'SIGTERM'] as const) {
   process.on(sig, async () => {
     if (stopping) return;
     stopping = true;
+    stream?.stop();
+    for (const c of appClients) c.ws.close(1001, 'server stopping');
     server.close();
     await store.flush().catch((e) => console.warn('flush failed', (e as Error).message));
     process.exit(0);
