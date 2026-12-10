@@ -12,12 +12,29 @@ const CFG_KEY = 'sp.server';
 const DEVICE_KEY = 'sp.deviceId';
 
 export type ServerConfig = { url: string; key: string };
-export type ServerHealth = { ok: boolean; live: { provider: string; error: string | null } | null; ai: boolean; intervalMs: number; error?: string };
+export type ServerHealth = {
+  ok: boolean;
+  live: { provider: string; error: string | null } | null;
+  ai: boolean;
+  intervalMs: number;
+  /** The server accepts StockPulse sign-in, so alerts can follow the account. */
+  login?: boolean;
+  /** The server only serves signed-in users. */
+  loginRequired?: boolean;
+  error?: string;
+};
 export type LiveSnap = Snapshot & { source: 'angel' | 'yahoo' };
 
 let cfg: ServerConfig | null = null;
 let deviceId: string | null = null;
 const rearmed = new Set<string>();
+
+// Set by the cloud provider: the current sign-in token, or null when signed out.
+let tokenProvider: (() => Promise<string | null>) | null = null;
+export const setAuthTokenProvider = (fn: (() => Promise<string | null>) | null) => {
+  tokenProvider = fn;
+};
+const authToken = () => (tokenProvider ? tokenProvider().catch(() => null) : Promise.resolve(null));
 
 export async function loadServerConfig(): Promise<ServerConfig | null> {
   const raw = await AsyncStorage.getItem(CFG_KEY);
@@ -54,11 +71,17 @@ async function call<T>(path: string, init: RequestInit = {}, timeoutMs = 8000): 
   if (!cfg) throw new Error('No server set');
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), timeoutMs);
+  const token = path === '/health' ? null : await authToken();
   try {
     const res = await fetch(cfg.url + path, {
       ...init,
       signal: ctrl.signal,
-      headers: { 'Content-Type': 'application/json', ...(cfg.key ? { 'X-StockPulse-Key': cfg.key } : {}), ...(init.headers ?? {}) },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(cfg.key ? { 'X-StockPulse-Key': cfg.key } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(init.headers ?? {}),
+      },
     });
     const json = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error((json as any)?.error ?? `Server answered ${res.status}`);
@@ -95,20 +118,30 @@ export async function getPushToken(): Promise<{ token?: string; reason?: string 
 
 export const markRearmed = (id: string) => rearmed.add(id);
 
-/** Send this device's full alert list; returns the server's merged copy (with fired state). */
+/** Signed in: the account's record (shared by all your phones). Signed out: this phone's own record. */
+async function alertsPath() {
+  return (await authToken()) ? '/me' : `/devices/${await getDeviceId()}`;
+}
+
+/** Send the full alert list; returns the server's merged copy (with fired state). */
 export async function syncAlerts(alerts: Alert[], pushToken?: string): Promise<Alert[]> {
-  const id = await getDeviceId();
-  const res = await call<{ alerts: Alert[] }>(`/devices/${id}`, {
+  const res = await call<{ alerts: Alert[] }>(await alertsPath(), {
     method: 'PUT',
-    body: JSON.stringify({ alerts, pushToken, rearmed: [...rearmed] }),
+    // deviceId lets the server drop this phone's signed-out copy once it moves to the account.
+    body: JSON.stringify({ alerts, pushToken, rearmed: [...rearmed], deviceId: await getDeviceId() }),
   });
   rearmed.clear();
   return res.alerts;
 }
 
 export async function fetchServerAlerts(): Promise<Alert[]> {
-  const id = await getDeviceId();
-  return (await call<{ alerts: Alert[] }>(`/devices/${id}`)).alerts;
+  return (await call<{ alerts: Alert[] }>(await alertsPath())).alerts;
+}
+
+/** Before signing out: stop sending the account's alerts to this phone. */
+export async function detachPushToken(pushToken: string): Promise<void> {
+  if (!cfg || !(await authToken())) return;
+  await call('/me/push', { method: 'DELETE', body: JSON.stringify({ pushToken }) }).catch(() => undefined);
 }
 
 export async function fetchLiveQuotes(symbols: string[]): Promise<Record<string, LiveSnap>> {
