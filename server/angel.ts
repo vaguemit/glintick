@@ -5,7 +5,8 @@
 import { createHmac } from 'node:crypto';
 import type { Snapshot } from '../src/api.ts';
 
-const ROOT = 'https://apiconnect.angelone.in';
+// ANGEL_API_ROOT exists only to point the server at a local stand-in during testing.
+const ROOT = process.env.ANGEL_API_ROOT || 'https://apiconnect.angelone.in';
 const LOGIN = '/rest/auth/angelbroking/user/v1/loginByPassword';
 const QUOTE = '/rest/secure/angelbroking/market/v1/quote';
 const SEARCH = '/rest/secure/angelbroking/order/v1/searchScrip';
@@ -42,6 +43,7 @@ export const isIndianSymbol = (sym: string) => /\.(NS|BO)$/.test(sym) || sym in 
 
 export class AngelFeed {
   private jwt: string | null = null;
+  private feedToken: string | null = null;
   private loggingIn: Promise<void> | null = null;
   private tokens = new Map<string, { exchange: 'NSE' | 'BSE'; token: string } | null>();
   lastError = '';
@@ -77,6 +79,7 @@ export class AngelFeed {
       const json: any = await res.json().catch(() => ({}));
       if (!json?.status || !json?.data?.jwtToken) throw new Error(`Angel login failed: ${json?.message ?? res.status}`);
       this.jwt = json.data.jwtToken;
+      this.feedToken = json.data.feedToken ?? null;
     })();
     try {
       await this.loggingIn;
@@ -99,6 +102,19 @@ export class AngelFeed {
   }
 
   /** RELIANCE.NS -> { NSE, "2885" } via searchScrip, cached for the life of the process. */
+  /** Credentials for the live price stream (logs in first if needed; `fresh` forces a new session). */
+  async streamCredentials(fresh = false): Promise<{ jwt: string; feedToken: string; apiKey: string; clientCode: string }> {
+    if (fresh) this.jwt = null;
+    if (!this.jwt || !this.feedToken) await this.login();
+    if (!this.jwt || !this.feedToken) throw new Error('Angel login gave no feed token');
+    return { jwt: this.jwt, feedToken: this.feedToken, apiKey: this.cfg.apiKey, clientCode: this.cfg.clientCode };
+  }
+
+  /** Angel One's exchange and token for a symbol (cached), or null if it isn't listed. */
+  async tokenOf(sym: string) {
+    return this.tokenFor(sym);
+  }
+
   private async tokenFor(sym: string) {
     if (INDEX_TOKENS[sym]) return INDEX_TOKENS[sym];
     if (this.tokens.has(sym)) return this.tokens.get(sym)!;
