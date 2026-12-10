@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "StockPulse",
-    "slug": "StockPulse",
-    "scheme": "stockpulse",
+    "name": "Glintick",
+    "slug": "glintick",
+    "scheme": "glintick",
     "version": "1.0.0",
     "orientation": "default",
     "icon": "./assets/icon.png",
@@ -18,7 +18,7 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.stockpulse.app"
+      "package": "com.glintick.app"
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -47,7 +47,7 @@
           "widgets": [
             {
               "name": "Watchlist",
-              "label": "StockPulse watchlist",
+              "label": "Glintick watchlist",
               "description": "Live prices for your first watchlist",
               "minWidth": "250dp",
               "minHeight": "110dp",
