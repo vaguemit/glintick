@@ -47,7 +47,9 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p server",
     "test": "node --import ./tests/register.mjs --test --experimental-strip-types tests/*.test.ts",
     "web:proxy": "npm run server",
-    "server": "node --import ./tests/register.mjs --experimental-strip-types --no-warnings server/index.ts"
+    "server": "node --import ./tests/register.mjs --experimental-strip-types --no-warnings server/index.ts",
+    "mcp": "node --import ./tests/register.mjs --experimental-strip-types --no-warnings server/mcp.ts",
+    "mcp:smoke": "node --import ./tests/register.mjs --experimental-strip-types --no-warnings server/mcp-smoke.ts"
   },
   "private": true
 }
