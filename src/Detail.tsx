@@ -58,6 +58,7 @@ import { useContentWidth } from './layout';
 import { ZoomableChart } from './ZoomChart';
 import { WhyMoving } from './WhyMoving';
 import { fetchLiveQuotes } from './server';
+import { fromWire, liveStream } from './stream';
 import { useRouter } from 'expo-router';
 
 const RANGES: readonly (readonly [Range, string])[] = [['1d', '1D'], ['5d', '5D'], ['1mo', '1M'], ['6mo', '6M'], ['1y', '1Y'], ['5y', '5Y'], ['max', 'MAX']];
@@ -80,6 +81,8 @@ export default function Detail({
   const W = width - 24;
   const { alerts, addAlert, rearmAlert, deleteAlert, portfolio, addLot, server } = useAppStore();
   const liveFeed = Boolean(server.cfg && server.health?.ok && server.health.live && isIndianListing(symbol));
+  // The server pushes this symbol's ticks over its socket; otherwise poll it every 3 s.
+  const streamed = liveFeed && Boolean(server.health?.stream);
 
   const [tab, setTab] = useState<Tab>('overview');
   const [snap, setSnap] = useState<Snapshot | null>(null);
@@ -110,15 +113,25 @@ export default function Detail({
         .then((r) => {
           if (!live) return;
           if (r[symbol]) {
-            setSnap(r[symbol]);
+            // A polled quote can be delayed: keep a newer streamed price on top of it.
+            const live = liveStream.fresh(symbol);
+            setSnap(live ? { ...r[symbol], ...live } : r[symbol]);
             setErr('');
           } else setErr(`No data for ${symbol}`);
         })
         .catch((e) => live && setErr(e.message));
     load();
     const t = setInterval(load, 15_000);
-    // With the server's broker feed, overlay real-time NSE/BSE ticks every 3 s.
-    const tick = liveFeed
+    // With the server's broker feed: streamed ticks as they arrive, or a real-time quote every 3 s.
+    let stopStream: (() => void) | undefined;
+    if (streamed) {
+      liveStream.setSymbols('detail', [symbol]);
+      stopStream = liveStream.onTicks((ticks) => {
+        const t = ticks[symbol];
+        if (live && t?.s === 'angel') setSnap((prev) => (prev ? { ...prev, ...fromWire(t) } : prev));
+      });
+    }
+    const tick = liveFeed && !streamed
       ? setInterval(() => {
           fetchLiveQuotes([symbol])
             .then((r) => {
@@ -132,8 +145,12 @@ export default function Detail({
       live = false;
       clearInterval(t);
       if (tick) clearInterval(tick);
+      if (stopStream) {
+        stopStream();
+        liveStream.setSymbols('detail', []);
+      }
     };
-  }, [symbol, liveFeed]);
+  }, [symbol, liveFeed, streamed]);
 
   // chart for selected range
   useEffect(() => {
