@@ -19,7 +19,7 @@ const fetch: typeof globalThis.fetch = (input, init) => {
   return globalThis.fetch(`${WEB_PROXY}${encodeURIComponent(url)}`);
 };
 
-const UA = 'Mozilla/5.0 (Linux; Android 14) StockPulse';
+const UA = 'Mozilla/5.0 (Linux; Android 14) Glintick';
 const HEADERS = { 'User-Agent': UA };
 const Q1 = 'https://query1.finance.yahoo.com';
 const Q2 = 'https://query2.finance.yahoo.com';
@@ -205,7 +205,7 @@ export type Snapshot = {
   bid?: number;
   ask?: number;
   marketState: string;
-  /** set when the price came from the StockPulse server's live feed */
+  /** set when the price came from the Glintick server's live feed */
   source?: 'angel' | 'yahoo';
   time: number;
 };

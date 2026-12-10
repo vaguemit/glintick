@@ -193,7 +193,7 @@ export async function checkAlerts(known?: {
 }
 
 // ---- Background polling (Android: ~every 15 min minimum, OS-controlled) ---
-const TASK = 'stockpulse-alert-check';
+const TASK = 'glintick-alert-check';
 TaskManager.defineTask(TASK, async () => {
   try {
     await checkAlerts();

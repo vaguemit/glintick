@@ -1,4 +1,4 @@
-// Client for the optional StockPulse server (server/index.ts): instant alerts with push,
+// Client for the optional Glintick server (server/index.ts): instant alerts with push,
 // live NSE/BSE quotes and AI briefings. Everything degrades to on-device behaviour when
 // no server is set or it can't be reached.
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -17,7 +17,7 @@ export type ServerHealth = {
   live: { provider: string; error: string | null } | null;
   ai: boolean;
   intervalMs: number;
-  /** The server accepts StockPulse sign-in, so alerts can follow the account. */
+  /** The server accepts Glintick sign-in, so alerts can follow the account. */
   login?: boolean;
   /** The server only serves signed-in users. */
   loginRequired?: boolean;
@@ -82,7 +82,7 @@ async function call<T>(path: string, init: RequestInit = {}, timeoutMs = 8000): 
       signal: ctrl.signal,
       headers: {
         'Content-Type': 'application/json',
-        ...(cfg.key ? { 'X-StockPulse-Key': cfg.key } : {}),
+        ...(cfg.key ? { 'X-Glintick-Key': cfg.key } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(init.headers ?? {}),
       },
@@ -112,7 +112,7 @@ export async function getPushToken(): Promise<{ token?: string; reason?: string 
   if (!projectId) return { reason: 'Build the APK first (needs an Expo project id from eas init)' };
   try {
     const perm = await Notifications.getPermissionsAsync();
-    if (!perm.granted && !(await Notifications.requestPermissionsAsync()).granted) return { reason: 'Notifications are turned off for StockPulse' };
+    if (!perm.granted && !(await Notifications.requestPermissionsAsync()).granted) return { reason: 'Notifications are turned off for Glintick' };
     const { data } = await Notifications.getExpoPushTokenAsync({ projectId });
     return { token: data };
   } catch (e) {
