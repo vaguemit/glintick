@@ -1,4 +1,4 @@
-// StockPulse server: instant alerts with push notifications, live NSE/BSE quotes (Angel One),
+// Glintick server: instant alerts with push notifications, live NSE/BSE quotes (Angel One),
 // AI "why is it moving" briefings (free Groq model), and a CORS proxy for the web preview.
 // Run: npm run server   (reads server/.env; see server/.env.example)
 import http from 'node:http';
@@ -266,7 +266,7 @@ const readBody = (req: http.IncomingMessage) =>
 
 const server = http.createServer(async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-StockPulse-Key, Authorization');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Glintick-Key, X-StockPulse-Key, Authorization');
   res.setHeader('Access-Control-Allow-Methods', 'GET, PUT, POST, DELETE, OPTIONS');
   if (req.method === 'OPTIONS') return res.writeHead(204).end();
   const url = new URL(req.url ?? '/', `http://localhost:${PORT}`);
@@ -276,7 +276,7 @@ const server = http.createServer(async (req, res) => {
     if (WEB_PROXY && url.pathname === '/' && url.searchParams.has('url')) {
       const target = url.searchParams.get('url')!;
       if (!PROXY_ALLOWED.test(target)) return send(res, 400, { error: 'host not allowed' });
-      const up = await fetch(target, { headers: { 'User-Agent': 'Mozilla/5.0 (Linux; Android 14) StockPulse' } });
+      const up = await fetch(target, { headers: { 'User-Agent': 'Mozilla/5.0 (Linux; Android 14) Glintick' } });
       const body = Buffer.from(await up.arrayBuffer());
       return res.writeHead(up.status, { 'Content-Type': up.headers.get('content-type') ?? 'text/plain' }).end(body);
     }
@@ -314,7 +314,9 @@ const server = http.createServer(async (req, res) => {
 
     // A signed-in account is enough; otherwise the shared key (if set). REQUIRE_LOGIN: accounts only.
     if (REQUIRE_LOGIN && !user) return send(res, 401, { error: 'Sign in to use this server' });
-    if (!user && SERVER_KEY && req.headers['x-stockpulse-key'] !== SERVER_KEY) return send(res, 401, { error: 'bad key' });
+    // X-StockPulse-Key is the header older app versions send.
+    const sentKey = req.headers['x-glintick-key'] ?? req.headers['x-stockpulse-key'];
+    if (!user && SERVER_KEY && sentKey !== SERVER_KEY) return send(res, 401, { error: 'bad key' });
 
     // The signed-in account's triggers and phones.
     if (url.pathname === '/me' || url.pathname === '/me/push') {
@@ -511,7 +513,7 @@ setInterval(() => {
 }, 30_000);
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`StockPulse server on http://0.0.0.0:${PORT}`);
+  console.log(`Glintick server on http://0.0.0.0:${PORT}`);
   console.log(`  live NSE/BSE: ${angel ? 'Angel One SmartAPI (streaming)' : 'off (Yahoo, may be delayed) - set ANGEL_* in server/.env'}`);
   console.log(`  AI briefings: ${aiEnabled() ? 'on' : 'off - set GROQ_API_KEY in server/.env (free)'}`);
   console.log(`  alerts: ${RUN_ALERTS ? `checked every ${TICK_MS / 1000}s` : 'off in this process (RUN_ALERTS=false)'}`);
