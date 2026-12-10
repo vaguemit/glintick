@@ -15,7 +15,7 @@ Terminal-style mobile app (Expo / React Native + Expo Router) for NSE, BSE, NYSE
 - **Charts**: pinch to zoom, two-finger pan, double-tap to reset, and a full-screen landscape chart (fullscreen icon above the chart).
 - **Why it's moving**: a free, rules-based briefing on every stock (move vs the index, volume, 52-week position, results date, top headline); an AI-written summary when the server has a free Groq key.
 - **Instant alerts**: connect the StockPulse server (Triggers tab) and triggers are checked every 5 s, with a push notification the moment one fires, app open or closed.
-- **Real-time NSE/BSE**: with Angel One SmartAPI keys on the server, Indian stocks and Nifty / Bank Nifty / Sensex tick live (marked REAL-TIME).
+- **Real-time NSE/BSE, streamed**: with Angel One SmartAPI keys on the server, it holds one Angel One WebSocket and pushes Indian stocks and Nifty / Bank Nifty / Sensex to the app as they trade (about twice a second, marked REAL-TIME). While streaming, triggers are checked every second instead of every 5.
 - **Home-screen widget** (Android): your first watchlist with live prices; tap a row to open that stock.
 - **Accounts & cloud sync** (optional): sign in with an emailed 6-digit code (no password) and your watchlists, portfolio, triggers and currency setting are backed up and kept in step across phones and tablets. New phone? “Sign in to restore” on the first screen brings everything back. Account icon at the top right.
 
