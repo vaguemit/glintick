@@ -4,7 +4,7 @@ import { fingerprint, merge3, mergeData, planSync, sanitize, type SyncData } fro
 
 const wl = (id: string, symbols: string[], name = id) => ({ id, name, symbols });
 const lot = (id: string, qty: number) => ({ id, symbol: 'TCS.NS', qty, avgCost: 3000, currency: 'INR' as const, buyDate: '2026-01-02' });
-const alert = (id: string, value: number, active = true) => ({ id, symbol: 'AAPL', field: 'price' as const, op: '>' as const, value, active });
+const alert = (id: string, value: number, active = true) => ({ id, symbol: 'AAPL', field: 'last' as const, op: 'above' as const, value, active });
 const data = (o: Partial<SyncData>): SyncData => ({ watchlists: [], lots: [], alerts: [], settings: {}, ...o });
 
 test('fingerprint ignores key order and undefined fields', () => {

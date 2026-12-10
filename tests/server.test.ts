@@ -61,7 +61,7 @@ test('client key: uses X-Forwarded-For only when the proxy is trusted', () => {
 test('file store: survives a restart, writes atomically, forgets dead tokens', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-store-'));
   const file = path.join(dir, 'data.json');
-  const alert = { id: 'x', symbol: 'AAPL', field: 'price' as const, op: '>' as const, value: 1, active: true };
+  const alert = { id: 'x', symbol: 'AAPL', field: 'last' as const, op: 'above' as const, value: 1, active: true };
   const a = new FileDeviceStore(file);
   await a.put('dev-1', { pushToken: 'tok-1', alerts: [alert], updatedAt: 1 });
   await a.put('dev-2', { pushToken: 'tok-2', alerts: [{ ...alert, active: false }], updatedAt: 1 });

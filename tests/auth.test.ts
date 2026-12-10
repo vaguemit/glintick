@@ -108,7 +108,7 @@ test('store helpers: phones per account and the fired-state merge', () => {
   assert.deepEqual(pushTokensOf({ pushToken: 'old', alerts: [], updatedAt: 0 }), ['old']);
   assert.deepEqual(withPushToken(['a', 'b'], 'b'), ['b', 'a']);
   assert.equal(withPushToken(Array.from({ length: 12 }, (_, i) => `t${i}`), 'new').length, MAX_PUSH_TOKENS);
-  const fired = { id: 'x', symbol: 'AAPL', field: 'price' as const, op: '>' as const, value: 1, active: false, firedAt: 50 };
+  const fired = { id: 'x', symbol: 'AAPL', field: 'last' as const, op: 'above' as const, value: 1, active: false, firedAt: 50 };
   const phone = { ...fired, active: true, firedAt: undefined };
   assert.equal(mergeIncomingAlerts([fired], [phone], [])[0].active, false, 'server fired it; phone was stale');
   assert.equal(mergeIncomingAlerts([fired], [phone], ['x'])[0].active, true, 'phone re-armed it');
