@@ -5,6 +5,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState } from 'react-native';
 import { useAppStore } from '../store';
+import { detachPushToken, setAuthTokenProvider } from '../server';
 import { cloudConfigured, supabase } from './supabase';
 import { fingerprint, mergeData, planSync, sanitize, type Plan, type SyncData, type SyncMeta } from './merge';
 
@@ -55,7 +56,11 @@ const authMessage = (m: string) =>
   /fetch|network|timed? ?out/i.test(m) ? 'Can’t reach the sign-in server. Check your connection and try again.' : m;
 
 export function CloudProvider({ children }: { children: React.ReactNode }) {
-  const { ready, syncData, applySynced } = useAppStore();
+  const { ready, syncData, applySynced, server, connectServer } = useAppStore();
+  const serverRef = useRef(server);
+  useEffect(() => {
+    serverRef.current = server;
+  }, [server]);
   const [user, setUser] = useState<Cloud['user']>(null);
   const [status, setStatus] = useState<CloudStatus>(cloudConfigured ? 'signed-out' : 'off');
   const [error, setError] = useState<string | null>(null);
@@ -75,12 +80,18 @@ export function CloudProvider({ children }: { children: React.ReactNode }) {
     userRef.current = user;
   }, [user]);
 
+  // The signed-in user at launch (undefined until known); later changes move server records.
+  const lastUserId = useRef<string | null | undefined>(undefined);
+
   // Session: restored from storage on launch, then kept current.
   useEffect(() => {
     const sb = supabase();
     if (!sb) return;
+    // The StockPulse server gets the sign-in token with each call (getSession refreshes it if expired).
+    setAuthTokenProvider(async () => (await sb.auth.getSession()).data.session?.access_token ?? null);
     sb.auth.getSession().then(({ data }) => {
       const u = data.session?.user;
+      lastUserId.current = u?.id ?? null; // the launch state; only later changes move server records
       setUser(u ? { id: u.id, email: u.email } : null);
     });
     const { data } = sb.auth.onAuthStateChange((_event, session) => {
@@ -89,8 +100,20 @@ export function CloudProvider({ children }: { children: React.ReactNode }) {
       setUser(u ? { id: u.id, email: u.email } : null);
       if (!u) setStatus('signed-out');
     });
-    return () => data.subscription.unsubscribe();
+    return () => {
+      data.subscription.unsubscribe();
+      setAuthTokenProvider(null);
+    };
   }, []);
+
+  // Signing in or out moves this phone's triggers between its own server record and the account's.
+  const userId = user?.id ?? null;
+  useEffect(() => {
+    if (lastUserId.current === undefined || lastUserId.current === userId) return;
+    lastUserId.current = userId;
+    const cfg = serverRef.current.cfg;
+    if (cfg) connectServer(cfg).catch(() => undefined);
+  }, [userId, connectServer]);
 
   const runSync = useCallback(async () => {
     const sb = supabase();
@@ -231,6 +254,8 @@ export function CloudProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = useCallback(async () => {
     const sb = supabase();
+    const pushToken = serverRef.current.push.token;
+    if (pushToken) await detachPushToken(pushToken);
     await sb?.auth.signOut({ scope: 'local' });
     await saveMeta(null);
     versionRef.current = null;
