@@ -1,0 +1,14 @@
+# Secrets and server state never go into the image: pass .env with --env-file, keep data in a volume.
+server/.env
+server/data.json
+server/data.json.tmp
+.env*
+node_modules
+.expo
+dist
+web-build
+android
+ios
+assets
+.git
+.claude
