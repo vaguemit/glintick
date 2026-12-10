@@ -1,1 +1,1 @@
-{ "type": "module", "private": true }
+{"type":"module","private":true,"dependencies":{"ws":"^8.23.2"},"devDependencies":{"@types/ws":"^8.18.2"}}
