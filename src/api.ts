@@ -253,18 +253,29 @@ function quoteToSnapshot(q: Quote): Snapshot {
   };
 }
 
-/** Many symbols in one request (50 per call). Falls back to per-symbol chart calls if the crumb flow fails. */
+/** Many symbols, 50 per request and 4 requests at a time. Falls back to per-symbol chart calls for any batch that fails. */
 export async function fetchSnapshots(symbols: string[]): Promise<Record<string, Snapshot>> {
   const out: Record<string, Snapshot> = {};
   const uniq = [...new Set(symbols)];
-  try {
-    for (let i = 0; i < uniq.length; i += 50) {
-      const chunk = uniq.slice(i, i + 50).map(encodeURIComponent).join(',');
-      const json = await authed(`${Q1}/v7/finance/quote?symbols=${chunk}`);
-      for (const q of json?.quoteResponse?.result ?? []) if (q.regularMarketPrice != null) out[q.symbol] = toSnapshot(q);
-    }
-  } catch {
-    const qs = await fetchQuotes(uniq);
+  const chunks: string[][] = [];
+  for (let i = 0; i < uniq.length; i += 50) chunks.push(uniq.slice(i, i + 50));
+  // Up to 4 batches of 50 at a time: 2,000 symbols take ~10 round trips instead of 40 in a row.
+  // A failed batch falls back to per-symbol chart quotes for just those symbols.
+  const failed: string[] = [];
+  for (let i = 0; i < chunks.length; i += 4) {
+    await Promise.all(
+      chunks.slice(i, i + 4).map(async (chunk) => {
+        try {
+          const json = await authed(`${Q1}/v7/finance/quote?symbols=${chunk.map(encodeURIComponent).join(',')}`);
+          for (const q of json?.quoteResponse?.result ?? []) if (q.regularMarketPrice != null) out[q.symbol] = toSnapshot(q);
+        } catch {
+          failed.push(...chunk);
+        }
+      }),
+    );
+  }
+  if (failed.length) {
+    const qs = await fetchQuotes(failed);
     for (const [k, v] of Object.entries(qs)) if (!(v instanceof Error)) out[k] = quoteToSnapshot(v);
   }
   return out;
