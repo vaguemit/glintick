@@ -12,6 +12,7 @@ import { AngelStream } from './angelStream.ts';
 import { PriceHub, type LiveQuote } from './prices.ts';
 import { sendPush, type PushMessage } from './push.ts';
 import { RateLimiter, clientKey } from './ratelimit.ts';
+import { installYahooCookieJar } from './yahoo.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -25,22 +26,7 @@ function loadEnv(file: string) {
 }
 loadEnv(path.join(here, '.env'));
 
-// Node's fetch has no cookie jar; Yahoo's crumb session needs one (the phone's fetch keeps cookies itself).
-const jar = new Map<string, string>();
-const realFetch = globalThis.fetch;
-globalThis.fetch = (async (input: any, init: any = {}) => {
-  const url = typeof input === 'string' ? input : input.url ?? String(input);
-  if (!/yahoo\.com/.test(url)) return realFetch(input, init);
-  const headers = new Headers(init.headers ?? {});
-  if (jar.size) headers.set('Cookie', [...jar].map(([k, v]) => `${k}=${v}`).join('; '));
-  const res = await realFetch(input, { ...init, headers, redirect: 'follow' });
-  for (const c of res.headers.getSetCookie?.() ?? []) {
-    const [kv] = c.split(';');
-    const i = kv.indexOf('=');
-    if (i > 0) jar.set(kv.slice(0, i).trim(), kv.slice(i + 1).trim());
-  }
-  return res;
-}) as typeof fetch;
+installYahooCookieJar();
 
 const { fetchCandles, fetchNews, fetchSnapshots, fetchSummary } = await import('../src/api.ts');
 const { evaluateAlert, alertNeedsCandles, describe } = await import('../src/alertsEngine.ts');
