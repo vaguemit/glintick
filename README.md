@@ -1,0 +1,78 @@
+# StockPulse
+Terminal-style mobile app (Expo / React Native + Expo Router) for NSE, BSE, NYSE, Nasdaq, global indices, FX, commodities and crypto, with portfolio tracking, technical screening, and multi-condition triggers.
+
+## Screens
+- **Markets**: India and US index cards with sparklines, Nifty 50 breadth, NSE sector heatmap strip, Nifty 50 market-cap heatmap, India and US gainers / losers / most active, world indices, currencies, commodities, crypto and rates, India and Wall St headlines. A scrolling ticker tape sits on top.
+- **Watch**: Multiple named watchlists (long-press to rename/delete), sparklines, day change, 52-week and day range bars, sort by your order, % move or A-Z.
+- **Portfolio**: Multi-currency (INR / USD via live `USDINR=X`) lot tracking, Day & Total P&L, annualized XIRR, allocation heatmap, CSV import/export.
+- **Scan**: Instant symbol search + Trending IN/US, technical & fundamental Screener (Nifty 50 or your Watchlist/Portfolio by Pulse Score, RSI, relative volume, 52W highs, 50/200 SMA, P/E & ROE), and upcoming Earnings & Ex-Dividend Calendar.
+- **Detail** (`/stock/[symbol]`): Overview (touch-to-scrub chart, line or candles, SMA 20/50/200, EMA 20, Bollinger, volume, % comparison mode, active trigger lines, key stats, StockPulse signal, related symbols, quick `+ Position` lot entry) · Technicals (Trading Central outlook, support/resistance, RSI, MACD, ATR, rel. volume, 50/200 cross, performance, volatility, 20d signal check) · Financials · Analysts · News · Profile · Options (US) · Alerts.
+- **Triggers**: Price, change, volume, rel. volume, RSI (14), Pulse Score, and SMA distance triggers with compound `AND`/`OR` rules and optional 60m cooldown repeats. Checked every 15s in the app and ~15 min in the background; tapping a notification opens the symbol directly.
+
+## New in this version
+- **First-run setup**: pick India / US / Global macro and the stocks to watch; it builds your lists.
+- **Tablet layout**: on screens 768dp and wider the list stays on the left and the stock opens on the right.
+- **Charts**: pinch to zoom, two-finger pan, double-tap to reset, and a full-screen landscape chart (fullscreen icon above the chart).
+- **Why it's moving**: a free, rules-based briefing on every stock (move vs the index, volume, 52-week position, results date, top headline); an AI-written summary when the server has a free Groq key.
+- **Instant alerts**: connect the StockPulse server (Triggers tab) and triggers are checked every 5 s, with a push notification the moment one fires, app open or closed.
+- **Real-time NSE/BSE**: with Angel One SmartAPI keys on the server, Indian stocks and Nifty / Bank Nifty / Sensex tick live (marked REAL-TIME).
+- **Home-screen widget** (Android): your first watchlist with live prices; tap a row to open that stock.
+- **Accounts & cloud sync** (optional): sign in with an emailed 6-digit code (no password) and your watchlists, portfolio, triggers and currency setting are backed up and kept in step across phones and tablets. New phone? “Sign in to restore” on the first screen brings everything back. Account icon at the top right.
+
+## Run & Verify
+```bash
+npm install
+npx expo start                                   # app (Expo Go or a dev build)
+npm run server                                   # StockPulse server on :8787 (also the web-preview data proxy)
+npm run typecheck                                # app + server TypeScript
+npm run lint
+npm test                                         # unit tests (indicators, portfolio, alerts, TOTP, briefings, sync merge)
+node --experimental-strip-types scripts/smoke.ts # live check of every data source
+```
+
+## The server (instant alerts, live NSE/BSE, AI briefings)
+1. `copy server\.env.example server\.env` and fill in what you want (all optional).
+2. `npm run server`. Run it on your PC (phone on the same Wi-Fi) or any always-on host (Render, Railway, Fly.io, a VPS).
+3. In the app: **Triggers → Connect server** → `http://<your-PC-IP>:8787` (set `SERVER_KEY` in `.env` and in the app if it's reachable from the internet).
+
+| Feature | What it needs | Cost |
+|---|---|---|
+| Alerts every 5 s | the server running | free |
+| Push notifications | the installed APK (Expo Go on Android can't receive push) | free (Expo push) |
+| Real-time NSE/BSE | Angel One account + SmartAPI app: `ANGEL_API_KEY`, `ANGEL_CLIENT_CODE`, `ANGEL_MPIN`, `ANGEL_TOTP_SECRET` (the text under the TOTP QR code) | free with an Angel One account |
+| AI briefings | `GROQ_API_KEY` (console.groq.com/keys) | free plan (about 30 req/min, 1,000/day on gpt-oss-20b) |
+
+### Data sources: what's free
+No single free API covers everything. StockPulse combines:
+- **Yahoo Finance** (no key): global quotes, charts, fundamentals, analysts, US options, screeners. NSE/BSE can lag up to ~15 min.
+- **Angel One SmartAPI** (free with an account): real-time NSE/BSE quotes. Alternatives: Upstox API (free with an account, daily browser login), Zerodha Kite Connect (₹500/mo for market data), Dhan Data API (~₹499/mo).
+- **Google News RSS** (no key): headlines.
+
+## Accounts & cloud sync (Supabase, free tier)
+Without this the app is fully on-device, as before. To turn it on:
+1. Create a free project at supabase.com.
+2. **SQL Editor → New query**: paste [`supabase/schema.sql`](supabase/schema.sql) and run it. It creates one `user_data` row per user, locked with Row Level Security so each user can only reach their own row, plus a `delete_my_account` function (Google Play requires account deletion).
+3. **Authentication → Emails**: in both the *Magic link* and *Confirm signup* templates, show the code instead of a link, e.g. `<h2>Your StockPulse code</h2><p>{{ .Token }}</p>`.
+4. **Project Settings → API keys**: copy the project URL and the *publishable* key into `.env.local` (git-ignored), then restart `npx expo start`:
+   ```
+   EXPO_PUBLIC_SUPABASE_URL=https://YOUR-PROJECT.supabase.co
+   EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+   ```
+   Both are meant to be public. Never put the secret/service-role key in the app. For EAS builds, add the same two as EAS environment variables.
+5. Supabase's built-in email sender is limited to a few emails an hour; for real users set up custom SMTP (Authentication → Emails → SMTP), e.g. Resend or Brevo free tiers.
+
+How sync works: it syncs on sign-in, about 2 s after any change, when the app returns to the foreground, and instantly when another device writes (Realtime). Each write names the version it started from, so two devices can't silently overwrite each other; on a clash it re-reads and does a three-way merge (deletions stick, both sides' additions are kept, this device wins a true conflict). Logic and tests: `src/cloud/merge.ts`, `tests/cloud.test.ts`.
+
+## Build the APK (needed for push and the widget)
+```bash
+npx eas-cli@latest login        # your Expo account (create one free at expo.dev)
+npx eas-cli@latest init         # links the project, adds the project id push needs
+npx eas-cli@latest build -p android --profile preview   # APK download link when done
+```
+Then long-press your home screen → Widgets → StockPulse watchlist.
+
+## Next
+1. **NSE F&O option chains** through the Angel One feed (Yahoo only has US options).
+2. **More broker adapters** (Upstox, Kite) behind the same `server/angel.ts` interface.
+3. **Streaming instead of polling** (Angel One WebSocket v2) once many symbols are watched.
+4. **Hosted server**: a one-click deploy (Render / Fly) so alerts run without a PC switched on.
