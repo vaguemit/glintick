@@ -116,7 +116,7 @@ export default function PortfolioRoute() {
 
   const exportCsv = async () => {
     const data = exportPortfolioCsv(lots);
-    await Share.share({ message: data, title: 'StockPulse Portfolio CSV' }).catch(() => undefined);
+    await Share.share({ message: data, title: 'Glintick Portfolio CSV' }).catch(() => undefined);
   };
 
   const dCur = currencySymbol(displayCurrency);

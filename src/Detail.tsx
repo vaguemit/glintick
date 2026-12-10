@@ -364,7 +364,7 @@ export default function Detail({
               />
             </Panel>
 
-            <Panel title="StockPulse signal" right={<Text style={s.faint}>rules-based · not advice</Text>}>
+            <Panel title="Glintick signal" right={<Text style={s.faint}>rules-based · not advice</Text>}>
               {score ? (
                 <>
                   <ScoreBar score={score.score} />

@@ -1,4 +1,4 @@
-// Connect the phone to a StockPulse server (server/index.ts) for instant alerts,
+// Connect the phone to a Glintick server (server/index.ts) for instant alerts,
 // real-time NSE/BSE prices and AI briefings. Shows exactly which of those are working.
 import React, { useState } from 'react';
 import { Modal, Text, TextInput, View } from 'react-native';
@@ -45,7 +45,7 @@ export function ServerPanel() {
         {!server.cfg ? (
           <>
             <Text style={{ color: C.text, fontSize: T.caption + 1, lineHeight: 19 }}>
-              On its own, Android lets the app check triggers about every 15 minutes in the background. Connect a StockPulse server and they’re checked every few seconds, with a push notification the moment one fires. It also unlocks real-time NSE/BSE prices and AI summaries.
+              On its own, Android lets the app check triggers about every 15 minutes in the background. Connect a Glintick server and they’re checked every few seconds, with a push notification the moment one fires. It also unlocks real-time NSE/BSE prices and AI summaries.
             </Text>
             <Press onPress={() => setOpen(true)} style={[s.btn, s.row, { gap: 8, marginTop: 12 }]}>
               <Icon name="lan-connect" size={18} color={C.onAmber} />
@@ -78,7 +78,7 @@ export function ServerPanel() {
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.75)', justifyContent: 'center', padding: 20 }}>
           <View style={[s.card, { padding: 16 }]}>
-            <Text style={[s.h2, { marginBottom: 4 }]}>StockPulse server</Text>
+            <Text style={[s.h2, { marginBottom: 4 }]}>Glintick server</Text>
             <Text style={[s.faint, { marginBottom: 12, lineHeight: 16 }]}>
               Run `npm run server` on your PC or a cloud host, then enter its address. On home Wi-Fi that’s your PC’s IP, e.g. http://192.168.1.20:8787.
             </Text>

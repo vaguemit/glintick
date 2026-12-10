@@ -96,7 +96,7 @@ export default function Onboarding() {
         {step === 0 && (
           <>
             <View style={{ width: 52, height: 52, borderRadius: 14, backgroundColor: C.amber, alignItems: 'center', justifyContent: 'center', marginBottom: 18 }}>
-              <Icon name="pulse" size={30} color={C.onAmber} />
+              <Icon name="star-four-points" size={30} color={C.onAmber} />
             </View>
             <Text accessibilityRole="header" style={[s.h1, { fontSize: 26 }]}>Which markets do you follow?</Text>
             <Text style={[s.dim, { fontSize: T.body, marginTop: 6, marginBottom: 20, lineHeight: 20 }]}>Pick one or more. You can watch anything later.</Text>
@@ -127,10 +127,10 @@ export default function Onboarding() {
               <Press
                 onPress={() => router.push({ pathname: '/account', params: { from: 'onboarding' } })}
                 style={[s.row, { gap: 10, minHeight: 48, marginTop: 8, justifyContent: 'center' }]}
-                accessibilityLabel="Already use StockPulse? Sign in to restore your data"
+                accessibilityLabel="Already use Glintick? Sign in to restore your data"
               >
                 <Icon name="cloud-download-outline" size={18} color={C.amber} />
-                <Text style={{ color: C.amber, fontWeight: '700', fontSize: T.body }}>Already use StockPulse? Sign in to restore</Text>
+                <Text style={{ color: C.amber, fontWeight: '700', fontSize: T.body }}>Already use Glintick? Sign in to restore</Text>
               </Press>
             ) : null}
           </>
@@ -180,7 +180,7 @@ export default function Onboarding() {
             </View>
             <Text accessibilityRole="header" style={[s.h1, { fontSize: 26 }]}>Get told when it moves</Text>
             <Text style={[s.dim, { fontSize: T.body, marginTop: 8, lineHeight: 21 }]}>
-              Set triggers on price, % change, volume, RSI or Pulse Score from any stock’s ALERTS tab. StockPulse notifies you when one fires, even with the app closed.
+              Set triggers on price, % change, volume, RSI or Pulse Score from any stock’s ALERTS tab. Glintick notifies you when one fires, even with the app closed.
             </Text>
             {['Price crosses a level', 'Day move beats ±3%', 'Volume spikes 2× the average', 'RSI goes overbought or oversold'].map((x) => (
               <View key={x} style={[s.row, { gap: 10, marginTop: 14 }]}>

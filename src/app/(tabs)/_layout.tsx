@@ -48,10 +48,10 @@ export default function TabsLayout() {
       <View style={[s.between, { paddingHorizontal: 14, paddingTop: 8, paddingBottom: 10 }]}>
         <View style={s.row}>
           <View style={{ width: 30, height: 30, borderRadius: 8, backgroundColor: C.amber, alignItems: 'center', justifyContent: 'center', marginRight: 10 }}>
-            <Icon name="pulse" size={20} color={C.onAmber} />
+            <Icon name="star-four-points" size={20} color={C.onAmber} />
           </View>
           <View>
-            <Text accessibilityRole="header" style={{ color: C.text, fontSize: 18, fontWeight: '800', letterSpacing: 0.4 }}>StockPulse</Text>
+            <Text accessibilityRole="header" style={{ color: C.text, fontSize: 18, fontWeight: '800', letterSpacing: 0.4 }}>Glintick</Text>
             <Text style={s.faint}>NSE · BSE · NYSE · Nasdaq · FX · Commodities</Text>
           </View>
         </View>

@@ -140,7 +140,7 @@ function SignIn({ fromSetup }: { fromSetup: boolean }) {
     <>
       <Hero
         icon="cloud-sync-outline"
-        title={fromSetup ? 'Restore your StockPulse' : 'Sync across your devices'}
+        title={fromSetup ? 'Restore your Glintick' : 'Sync across your devices'}
         body={
           fromSetup
             ? 'Sign in and your watchlists, portfolio and triggers come back on this phone.'
