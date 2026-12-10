@@ -1,4 +1,4 @@
--- StockPulse cloud sync. Paste into Supabase: SQL Editor -> New query -> Run.
+-- Glintick cloud sync. Paste into Supabase: SQL Editor -> New query -> Run.
 -- One row per signed-in user holding their watchlists, portfolio lots, triggers and settings.
 -- Row Level Security means a user can only ever read or write their own row.
 

@@ -1,5 +1,5 @@
 // "Why it's moving" panel: the free rules-based briefing right away, and an AI-written
-// summary on request when the StockPulse server has a (free) Groq key.
+// summary on request when the Glintick server has a (free) Groq key.
 import React, { useEffect, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import type { NewsItem, Snapshot } from './api';

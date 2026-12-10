@@ -1,4 +1,4 @@
-// Live NSE/BSE prices pushed from the StockPulse server (which streams them from Angel One).
+// Live NSE/BSE prices pushed from the Glintick server (which streams them from Angel One).
 // One socket for the whole app: screens register the symbols they show under an owner name, and
 // the socket subscribes to the union. Closed while the app is in the background, reopened when it
 // returns; reconnects with backoff. Without a streaming server everything falls back to polling.

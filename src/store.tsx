@@ -81,7 +81,7 @@ type AppStore = {
   toast: string;
   clearToast: () => void;
 
-  /** Optional StockPulse server: instant push alerts, live NSE/BSE, AI briefings. */
+  /** Optional Glintick server: instant push alerts, live NSE/BSE, AI briefings. */
   server: { cfg: ServerConfig | null; health: ServerHealth | null; push: { token?: string; reason?: string } };
   connectServer: (cfg: ServerConfig | null) => Promise<void>;
   refreshAll: (force?: boolean) => Promise<void>;

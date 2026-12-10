@@ -1,7 +1,7 @@
-# StockPulse server (alerts, push, live quotes, AI summaries) as one small container.
-# Build:  docker build -t stockpulse-server .
+# Glintick server (alerts, push, live quotes, AI summaries) as one small container.
+# Build:  docker build -t glintick-server .
 # Run:    docker run -d --restart unless-stopped -p 8787:8787 --env-file server/.env \
-#           -v stockpulse-data:/data stockpulse-server
+#           -v glintick-data:/data glintick-server
 # Node runs the TypeScript directly; the only package is ws (WebSockets) for live prices.
 FROM node:24-alpine
 

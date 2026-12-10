@@ -1,6 +1,6 @@
-# Scaling StockPulse
+# Scaling Glintick
 
-StockPulse is built so that most of the work runs on each user's phone, so more users cost the owner very little. This page covers what holds today, what's already in place for growth, and what to change at each stage. Make a change when the signal for it shows up, not before.
+Glintick is built so that most of the work runs on each user's phone, so more users cost the owner very little. This page covers what holds today, what's already in place for growth, and what to change at each stage. Make a change when the signal for it shows up, not before.
 
 ## How the load is split today
 
@@ -9,7 +9,7 @@ StockPulse is built so that most of the work runs on each user's phone, so more 
 | Prices, charts, indicators, screener, news | Each phone, straight to Yahoo / Google News | None |
 | Triggers checked every 15 s (app open) / ~15 min (background) | Each phone | None |
 | Accounts and sync | Supabase (one JSON row per user, Row Level Security) | Tiny |
-| Instant alerts, push, live NSE/BSE, AI summaries | The StockPulse server (optional) | Small: one quote fetch per *symbol*, not per user |
+| Instant alerts, push, live NSE/BSE, AI summaries | The Glintick server (optional) | Small: one quote fetch per *symbol*, not per user |
 
 ## Already in place
 
@@ -47,7 +47,7 @@ StockPulse is built so that most of the work runs on each user's phone, so more 
 ## Stage 1: one always-on server (now to ~1,000 devices)
 
 1. Run the container on a free always-on VM (Oracle Cloud Always Free, or any small VPS):
-   `docker run -d --restart unless-stopped -p 8787:8787 --env-file server/.env -v stockpulse-data:/data stockpulse-server`
+   `docker run -d --restart unless-stopped -p 8787:8787 --env-file server/.env -v glintick-data:/data glintick-server`
 2. Put it behind HTTPS (Caddy or Cloudflare Tunnel).
 3. Set `SERVER_KEY`, `WEB_PROXY=off`, and `TRUST_PROXY=true` if it sits behind a proxy.
 

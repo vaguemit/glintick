@@ -1,4 +1,4 @@
-# StockPulse
+# Glintick
 Terminal-style mobile app (Expo / React Native + Expo Router) for NSE, BSE, NYSE, Nasdaq, global indices, FX, commodities and crypto, with portfolio tracking, technical screening, and multi-condition triggers.
 
 ## Screens
@@ -6,7 +6,7 @@ Terminal-style mobile app (Expo / React Native + Expo Router) for NSE, BSE, NYSE
 - **Watch**: Multiple named watchlists (long-press to rename/delete), sparklines, day change, 52-week and day range bars, sort by your order, % move or A-Z.
 - **Portfolio**: Multi-currency (INR / USD via live `USDINR=X`) lot tracking, Day & Total P&L, annualized XIRR, allocation heatmap, CSV import/export.
 - **Scan**: Instant symbol search + Trending IN/US, technical & fundamental Screener (Nifty 50 or your Watchlist/Portfolio by Pulse Score, RSI, relative volume, 52W highs, 50/200 SMA, P/E & ROE), and upcoming Earnings & Ex-Dividend Calendar.
-- **Detail** (`/stock/[symbol]`): Overview (touch-to-scrub chart, line or candles, SMA 20/50/200, EMA 20, Bollinger, volume, % comparison mode, active trigger lines, key stats, StockPulse signal, related symbols, quick `+ Position` lot entry) · Technicals (Trading Central outlook, support/resistance, RSI, MACD, ATR, rel. volume, 50/200 cross, performance, volatility, 20d signal check) · Financials · Analysts · News · Profile · Options (US) · Alerts.
+- **Detail** (`/stock/[symbol]`): Overview (touch-to-scrub chart, line or candles, SMA 20/50/200, EMA 20, Bollinger, volume, % comparison mode, active trigger lines, key stats, Glintick signal, related symbols, quick `+ Position` lot entry) · Technicals (Trading Central outlook, support/resistance, RSI, MACD, ATR, rel. volume, 50/200 cross, performance, volatility, 20d signal check) · Financials · Analysts · News · Profile · Options (US) · Alerts.
 - **Triggers**: Price, change, volume, rel. volume, RSI (14), Pulse Score, and SMA distance triggers with compound `AND`/`OR` rules and optional 60m cooldown repeats. Checked every 15s in the app and ~15 min in the background; tapping a notification opens the symbol directly.
 
 ## New in this version
@@ -14,7 +14,7 @@ Terminal-style mobile app (Expo / React Native + Expo Router) for NSE, BSE, NYSE
 - **Tablet layout**: on screens 768dp and wider the list stays on the left and the stock opens on the right.
 - **Charts**: pinch to zoom, two-finger pan, double-tap to reset, and a full-screen landscape chart (fullscreen icon above the chart).
 - **Why it's moving**: a free, rules-based briefing on every stock (move vs the index, volume, 52-week position, results date, top headline); an AI-written summary when the server has a free Groq key.
-- **Instant alerts**: connect the StockPulse server (Triggers tab) and triggers are checked every 5 s, with a push notification the moment one fires, app open or closed.
+- **Instant alerts**: connect the Glintick server (Triggers tab) and triggers are checked every 5 s, with a push notification the moment one fires, app open or closed.
 - **Real-time NSE/BSE, streamed**: with Angel One SmartAPI keys on the server, it holds one Angel One WebSocket and pushes Indian stocks and Nifty / Bank Nifty / Sensex to the app as they trade (about twice a second, marked REAL-TIME). While streaming, triggers are checked every second instead of every 5.
 - **Home-screen widget** (Android): your first watchlist with live prices; tap a row to open that stock.
 - **Accounts & cloud sync** (optional): sign in with an emailed 6-digit code (no password) and your watchlists, portfolio, triggers and currency setting are backed up and kept in step across phones and tablets. New phone? “Sign in to restore” on the first screen brings everything back. Account icon at the top right.
@@ -23,7 +23,7 @@ Terminal-style mobile app (Expo / React Native + Expo Router) for NSE, BSE, NYSE
 ```bash
 npm install
 npx expo start                                   # app (Expo Go or a dev build)
-npm run server                                   # StockPulse server on :8787 (also the web-preview data proxy)
+npm run server                                   # Glintick server on :8787 (also the web-preview data proxy)
 npm run typecheck                                # app + server TypeScript
 npm run lint
 npm test                                         # unit tests (indicators, portfolio, alerts, TOTP, briefings, sync merge, server)
@@ -33,7 +33,7 @@ node --experimental-strip-types scripts/smoke.ts # live check of every data sour
 ## The server (instant alerts, live NSE/BSE, AI briefings)
 1. `copy server\.env.example server\.env` and fill in what you want (all optional).
 2. `npm run server` on your PC (phone on the same Wi-Fi), or on an always-on host with Docker:
-   `docker build -t stockpulse-server .` then `docker run -d --restart unless-stopped -p 8787:8787 --env-file server/.env -v stockpulse-data:/data stockpulse-server`.
+   `docker build -t glintick-server .` then `docker run -d --restart unless-stopped -p 8787:8787 --env-file server/.env -v glintick-data:/data glintick-server`.
    Avoid hosts whose free tier sleeps when idle; alerts need it awake. Growth plan and switches: [docs/SCALING.md](docs/SCALING.md).
    With accounts on (`SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in `server/.env`, same project as the app), signed-in phones are recognised by their sign-in token: an account's triggers are kept once and notify every phone signed in to it. Set `REQUIRE_LOGIN=true` on a public server so only signed-in users can use it.
 3. In the app: **Triggers → Connect server** → `http://<your-PC-IP>:8787` (set `SERVER_KEY` in `.env` and in the app if it's reachable from the internet).
@@ -46,7 +46,7 @@ node --experimental-strip-types scripts/smoke.ts # live check of every data sour
 | AI briefings | `GROQ_API_KEY` (console.groq.com/keys) | free plan (about 30 req/min, 1,000/day on gpt-oss-20b) |
 
 ### Data sources: what's free
-No single free API covers everything. StockPulse combines:
+No single free API covers everything. Glintick combines:
 - **Yahoo Finance** (no key): global quotes, charts, fundamentals, analysts, US options, screeners. NSE/BSE can lag up to ~15 min.
 - **Angel One SmartAPI** (free with an account): real-time NSE/BSE quotes. Alternatives: Upstox API (free with an account, daily browser login), Zerodha Kite Connect (₹500/mo for market data), Dhan Data API (~₹499/mo).
 - **Google News RSS** (no key): headlines.
@@ -55,7 +55,7 @@ No single free API covers everything. StockPulse combines:
 Without this the app is fully on-device, as before. To turn it on:
 1. Create a free project at supabase.com.
 2. **SQL Editor → New query**: paste [`supabase/schema.sql`](supabase/schema.sql) and run it. It creates one `user_data` row per user, locked with Row Level Security so each user can only reach their own row, plus a `delete_my_account` function (Google Play requires account deletion).
-3. **Authentication → Emails**: in both the *Magic link* and *Confirm signup* templates, show the code instead of a link, e.g. `<h2>Your StockPulse code</h2><p>{{ .Token }}</p>`.
+3. **Authentication → Emails**: in both the *Magic link* and *Confirm signup* templates, show the code instead of a link, e.g. `<h2>Your Glintick code</h2><p>{{ .Token }}</p>`.
 4. **Project Settings → API keys**: copy the project URL and the *publishable* key into `.env.local` (git-ignored), then restart `npx expo start`:
    ```
    EXPO_PUBLIC_SUPABASE_URL=https://YOUR-PROJECT.supabase.co
@@ -72,7 +72,7 @@ npx eas-cli@latest login        # your Expo account (create one free at expo.dev
 npx eas-cli@latest init         # links the project, adds the project id push needs
 npx eas-cli@latest build -p android --profile preview   # APK download link when done
 ```
-Then long-press your home screen → Widgets → StockPulse watchlist.
+Then long-press your home screen → Widgets → Glintick watchlist.
 
 ## Next
 1. **NSE F&O option chains** through the Angel One feed (Yahoo only has US options).

@@ -87,7 +87,7 @@ export function CloudProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const sb = supabase();
     if (!sb) return;
-    // The StockPulse server gets the sign-in token with each call (getSession refreshes it if expired).
+    // The Glintick server gets the sign-in token with each call (getSession refreshes it if expired).
     setAuthTokenProvider(async () => (await sb.auth.getSession()).data.session?.access_token ?? null);
     sb.auth.getSession().then(({ data }) => {
       const u = data.session?.user;

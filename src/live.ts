@@ -1,4 +1,4 @@
-// Pure helpers for live prices from the StockPulse server's socket (no React Native imports, so
+// Pure helpers for live prices from the Glintick server's socket (no React Native imports, so
 // they're unit-tested in tests/stream.test.ts). The socket itself is in src/stream.ts.
 import type { Snapshot } from './api';
 
