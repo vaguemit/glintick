@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { Modal, Text, TextInput, View } from 'react-native';
 import { haptic } from './haptics';
 import { useAppStore } from './store';
+import { useCloud } from './cloud/CloudProvider';
 import { C, Dot, Icon, Panel, Press, T, TextButton, s } from './ui';
 
 function Row({ ok, label, detail }: { ok: boolean | null; label: string; detail: string }) {
@@ -20,6 +21,7 @@ function Row({ ok, label, detail }: { ok: boolean | null; label: string; detail:
 
 export function ServerPanel() {
   const { server, connectServer } = useAppStore();
+  const cloud = useCloud();
   const [open, setOpen] = useState(false);
   const [url, setUrl] = useState(server.cfg?.url ?? '');
   const [key, setKey] = useState(server.cfg?.key ?? '');
@@ -53,6 +55,19 @@ export function ServerPanel() {
         ) : (
           <>
             <Row ok={h?.ok ?? false} label={h?.ok ? 'Server connected' : 'Server unreachable'} detail={h?.ok ? `${server.cfg.url} · checks every ${Math.round((h.intervalMs || 5000) / 1000)}s` : h?.error ?? server.cfg.url} />
+            {h?.ok && h.login ? (
+              <Row
+                ok={cloud.user ? true : h.loginRequired ? false : null}
+                label={cloud.user ? 'Alerts follow your account' : h.loginRequired ? 'Sign in required' : 'Not signed in'}
+                detail={
+                  cloud.user
+                    ? `Every phone signed in as ${cloud.user.email ?? 'you'} gets these alerts`
+                    : h.loginRequired
+                      ? 'This server only serves signed-in users: tap the account icon at the top'
+                      : 'Sign in (account icon at the top) to share alerts across your phones'
+                }
+              />
+            ) : null}
             <Row ok={h?.ok ? Boolean(server.push.token) : null} label={server.push.token ? 'Push notifications on' : 'Push notifications off'} detail={server.push.token ? 'Alerts reach this phone even when the app is closed' : server.push.reason ?? 'Waiting for the server'} />
             <Row ok={h?.ok ? Boolean(h.live && !h.live.error) : null} label={h?.live ? 'Real-time NSE/BSE (Angel One)' : 'NSE/BSE prices may be delayed'} detail={h?.live ? h.live.error ?? 'Live ticks for Indian stocks and indices' : 'Add Angel One SmartAPI keys to server/.env for live ticks'} />
             <Row ok={h?.ok ? h.ai : null} label={h?.ai ? 'AI briefings on' : 'AI briefings off'} detail={h?.ai ? 'Tap “AI summary” on any stock' : 'Add a free Groq API key to server/.env'} />
