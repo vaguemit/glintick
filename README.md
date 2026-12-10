@@ -35,6 +35,7 @@ node --experimental-strip-types scripts/smoke.ts # live check of every data sour
 2. `npm run server` on your PC (phone on the same Wi-Fi), or on an always-on host with Docker:
    `docker build -t stockpulse-server .` then `docker run -d --restart unless-stopped -p 8787:8787 --env-file server/.env -v stockpulse-data:/data stockpulse-server`.
    Avoid hosts whose free tier sleeps when idle; alerts need it awake. Growth plan and switches: [docs/SCALING.md](docs/SCALING.md).
+   With accounts on (`SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in `server/.env`, same project as the app), signed-in phones are recognised by their sign-in token: an account's triggers are kept once and notify every phone signed in to it. Set `REQUIRE_LOGIN=true` on a public server so only signed-in users can use it.
 3. In the app: **Triggers → Connect server** → `http://<your-PC-IP>:8787` (set `SERVER_KEY` in `.env` and in the app if it's reachable from the internet).
 
 | Feature | What it needs | Cost |

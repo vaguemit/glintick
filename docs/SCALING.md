@@ -26,6 +26,10 @@ StockPulse is built so that most of the work runs on each user's phone, so more 
 - **Parallel quote batches:** 50 symbols per Yahoo request, 4 requests at once.
 - **Sync conflicts can't silently overwrite:** each write is checked against the row's version, and clashes go through a three-way merge (`src/cloud/merge.ts`).
 - **Container** (`Dockerfile`): runs on any host. The image holds no secrets; data lives in a volume.
+- **Per-user server login** (`server/auth.ts`): the app sends its Supabase sign-in token, and the server checks it locally against the project's public keys (or asks Supabase Auth on legacy projects).
+  - An account's triggers are stored once (`/me`) and notify all its phones, up to 10.
+  - Rate limits apply per account.
+  - `REQUIRE_LOGIN=true` closes the server to signed-out callers.
 
 ## Signals to watch
 
@@ -47,7 +51,7 @@ StockPulse is built so that most of the work runs on each user's phone, so more 
    - a `devices` table (id, push_token, updated_at);
    - an `alerts` table (device_id, symbol, rule jsonb, active, fired_at), indexed on `(active, symbol)`;
    - `withActiveAlerts()` becomes one query.
-2. **Per-user auth instead of the shared key.** The app sends its Supabase access token and the server checks it, so a device's alerts belong to a signed-in user. Triggers can then come straight from `user_data`, with no separate device upload.
+2. **Read triggers straight from `user_data`.** Per-user login is in place. Next, the alert worker can read signed-in users' triggers from the synced `user_data` rows (with a service key) instead of each phone uploading them to `/me`.
 3. **Shared rate limits** in Redis (e.g. Upstash's free tier) once more than one API process runs.
 4. **Split roles:**
    - N stateless API copies with `RUN_ALERTS=false`;
