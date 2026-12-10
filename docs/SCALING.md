@@ -1,0 +1,63 @@
+# Scaling StockPulse
+
+StockPulse is built so that most of the work runs on each user's phone, so more users cost the owner very little. This page covers what holds today, what's already in place for growth, and what to change at each stage. Make a change when the signal for it shows up, not before.
+
+## How the load is split today
+
+| Part | Runs on | Cost per extra user |
+|---|---|---|
+| Prices, charts, indicators, screener, news | Each phone, straight to Yahoo / Google News | None |
+| Triggers checked every 15 s (app open) / ~15 min (background) | Each phone | None |
+| Accounts and sync | Supabase (one JSON row per user, Row Level Security) | Tiny |
+| Instant alerts, push, live NSE/BSE, AI summaries | The StockPulse server (optional) | Small: one quote fetch per *symbol*, not per user |
+
+## Already in place
+
+- **Server storage behind an interface** (`server/store.ts`). Today it's a JSON file with atomic writes, flushed on shutdown. A database version only has to implement `DeviceStore`.
+- **Push batching** (`server/push.ts`): Expo's 100-per-request limit, batches sent 4 at a time, and dead tokens are removed.
+- **Per-client rate limits** (`server/ratelimit.ts`):
+  - AI summaries: 6 per minute (they share one Groq quota)
+  - Quotes: 120 per minute
+  - Device sync: 30 per minute
+- **Alert loop can be split off** from the API: `RUN_ALERTS=false` on extra API copies.
+- **Public-server mode:**
+  - `WEB_PROXY=off` closes the preview proxy.
+  - `TRUST_PROXY=true` makes rate limits use the real client address behind a load balancer.
+- **Parallel quote batches:** 50 symbols per Yahoo request, 4 requests at once.
+- **Sync conflicts can't silently overwrite:** each write is checked against the row's version, and clashes go through a three-way merge (`src/cloud/merge.ts`).
+- **Container** (`Dockerfile`): runs on any host. The image holds no secrets; data lives in a volume.
+
+## Signals to watch
+
+- **`/health` → `lastTick.ms`:** when it gets near `intervalMs` (5000), the alert loop can't keep up.
+- **AI summary requests getting 429 errors:** the Groq daily quota is used up.
+- **Supabase dashboard:** database size, monthly active users, Realtime connections against the free-tier limits.
+- **`devices` count in `/health`:** past a few thousand, move off the JSON file.
+
+## Stage 1: one always-on server (now to ~1,000 devices)
+
+1. Run the container on a free always-on VM (Oracle Cloud Always Free, or any small VPS):
+   `docker run -d --restart unless-stopped -p 8787:8787 --env-file server/.env -v stockpulse-data:/data stockpulse-server`
+2. Put it behind HTTPS (Caddy or Cloudflare Tunnel).
+3. Set `SERVER_KEY`, `WEB_PROXY=off`, and `TRUST_PROXY=true` if it sits behind a proxy.
+
+## Stage 2: many users (~1,000 to 50,000)
+
+1. **Postgres store.** Implement `DeviceStore` on Supabase Postgres:
+   - a `devices` table (id, push_token, updated_at);
+   - an `alerts` table (device_id, symbol, rule jsonb, active, fired_at), indexed on `(active, symbol)`;
+   - `withActiveAlerts()` becomes one query.
+2. **Per-user auth instead of the shared key.** The app sends its Supabase access token and the server checks it, so a device's alerts belong to a signed-in user. Triggers can then come straight from `user_data`, with no separate device upload.
+3. **Shared rate limits** in Redis (e.g. Upstash's free tier) once more than one API process runs.
+4. **Split roles:**
+   - N stateless API copies with `RUN_ALERTS=false`;
+   - exactly one alert worker. Add a database advisory lock so a second worker can't fire alerts twice.
+5. **Per-user AI quota** (e.g. 3 a day free) so one user can't use up the shared Groq quota.
+
+## Stage 3: large scale or paid plans (50,000+)
+
+1. **Streaming prices.** Angel One WebSocket (or a licensed vendor) feeding the alert worker, instead of polling every 5 s.
+2. **Shard alert workers by symbol** (hash of symbol → worker), so each worker watches a fixed slice of the market.
+3. **Licensed market data** before charging money. Yahoo's terms don't allow commercial use, and redistributing NSE data needs a licence. The alternative is each user connecting their own broker account.
+4. **Push receipts:** check Expo receipts (or send through FCM directly) to catch delivery failures.
+5. **Observability:** Sentry (app and server), structured logs, uptime checks, and CI running typecheck, lint and tests on every push.
