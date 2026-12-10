@@ -5,7 +5,8 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FileDeviceStore, type Device } from './store.ts';
+import { FileDeviceStore, mergeIncomingAlerts, pushTokensOf, withPushToken, type Device } from './store.ts';
+import { SupabaseAuth, bearer, type AuthUser } from './auth.ts';
 import { sendPush, type PushMessage } from './push.ts';
 import { RateLimiter, clientKey } from './ratelimit.ts';
 
@@ -56,6 +57,14 @@ const RUN_ALERTS = process.env.RUN_ALERTS !== 'false';
 const WEB_PROXY = process.env.WEB_PROXY !== 'off';
 // Behind a load balancer or reverse proxy, trust X-Forwarded-For for the client address.
 const TRUST_PROXY = process.env.TRUST_PROXY === 'true';
+// Accounts: with the project's URL set, the server accepts the app's Supabase sign-in token and
+// keeps each account's triggers and phones together (route /me). REQUIRE_LOGIN closes everything
+// else to signed-out callers, which is what a public server should do.
+const SUPABASE_URL = (process.env.SUPABASE_URL ?? '').trim();
+const auth = /^https:\/\//.test(SUPABASE_URL) ? new SupabaseAuth({ url: SUPABASE_URL, apiKey: process.env.SUPABASE_PUBLISHABLE_KEY }) : null;
+const REQUIRE_LOGIN = process.env.REQUIRE_LOGIN === 'true';
+if (REQUIRE_LOGIN && !auth) throw new Error('REQUIRE_LOGIN=true needs SUPABASE_URL (and SUPABASE_PUBLISHABLE_KEY) in server/.env');
+const userKey = (u: AuthUser) => `u:${u.id}`;
 
 const angel =
   process.env.ANGEL_API_KEY && process.env.ANGEL_CLIENT_CODE && process.env.ANGEL_MPIN && process.env.ANGEL_TOTP_SECRET
@@ -132,9 +141,9 @@ async function tick() {
         if (!r.fired) return a;
         hit = true;
         fired++;
-        if (d.pushToken) {
+        for (const to of pushTokensOf(d)) {
           outgoing.push({
-            to: d.pushToken,
+            to,
             title: `${a.symbol.replace(/\.(NS|BO)$/, '')} trigger hit`,
             body: `${describe(a)} · now ${snap.price.toFixed(2)} (${snap.changePct >= 0 ? '+' : ''}${snap.changePct.toFixed(2)}%)`,
             data: { symbol: a.symbol, alertId: a.id },
@@ -179,8 +188,8 @@ const readBody = (req: http.IncomingMessage) =>
 
 const server = http.createServer(async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-StockPulse-Key');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, PUT, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-StockPulse-Key, Authorization');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, PUT, POST, DELETE, OPTIONS');
   if (req.method === 'OPTIONS') return res.writeHead(204).end();
   const url = new URL(req.url ?? '/', `http://localhost:${PORT}`);
 
@@ -206,10 +215,16 @@ const server = http.createServer(async (req, res) => {
         alertsRunning: RUN_ALERTS,
         lastTick,
         auth: Boolean(SERVER_KEY),
+        login: Boolean(auth),
+        loginRequired: REQUIRE_LOGIN,
       });
     }
 
-    const who = clientKey(req.socket.remoteAddress, req.headers['x-forwarded-for'], TRUST_PROXY);
+    // Who is calling: a verified account if the app sent a sign-in token, else just an address.
+    const token = bearer(req.headers.authorization);
+    const user = token && auth ? await auth.verify(token) : null;
+    if (token && auth && !user) return send(res, 401, { error: 'Sign-in expired, please sign in again' });
+    const who = user ? userKey(user) : clientKey(req.socket.remoteAddress, req.headers['x-forwarded-for'], TRUST_PROXY);
     const limited = (limiter: RateLimiter, key: string) => {
       const wait = limiter.take(key);
       if (!wait) return false;
@@ -218,7 +233,37 @@ const server = http.createServer(async (req, res) => {
       return true;
     };
 
-    if (SERVER_KEY && req.headers['x-stockpulse-key'] !== SERVER_KEY) return send(res, 401, { error: 'bad key' });
+    // A signed-in account is enough; otherwise the shared key (if set). REQUIRE_LOGIN: accounts only.
+    if (REQUIRE_LOGIN && !user) return send(res, 401, { error: 'Sign in to use this server' });
+    if (!user && SERVER_KEY && req.headers['x-stockpulse-key'] !== SERVER_KEY) return send(res, 401, { error: 'bad key' });
+
+    // The signed-in account's triggers and phones.
+    if (url.pathname === '/me' || url.pathname === '/me/push') {
+      if (!user) return send(res, 401, { error: 'Sign in first' });
+      const id = userKey(user);
+      if (limited(limits.devices, id)) return;
+      const prev = await store.get(id);
+      if (url.pathname === '/me' && req.method === 'GET') return send(res, 200, { alerts: prev?.alerts ?? [] });
+      if (url.pathname === '/me' && req.method === 'PUT') {
+        const body = await readBody(req);
+        const alerts = mergeIncomingAlerts(prev?.alerts, body.alerts, body.rearmed);
+        const pushTokens = withPushToken(prev ? pushTokensOf(prev) : [], typeof body.pushToken === 'string' ? body.pushToken : undefined);
+        await store.put(id, { pushTokens, alerts, updatedAt: Date.now() });
+        // This phone used to sync as a signed-out device: drop that copy so alerts don't fire twice.
+        if (typeof body.deviceId === 'string' && /^[\w-]{8,64}$/.test(body.deviceId)) await store.delete(body.deviceId);
+        tick();
+        return send(res, 200, { alerts, push: pushTokens.length > 0, phones: pushTokens.length });
+      }
+      if (url.pathname === '/me/push' && req.method === 'DELETE') {
+        // Signing out on a phone: stop sending this account's alerts to it.
+        const body = await readBody(req);
+        if (prev && typeof body.pushToken === 'string') {
+          await store.put(id, { ...prev, pushTokens: pushTokensOf(prev).filter((t) => t !== body.pushToken), pushToken: undefined });
+        }
+        return send(res, 200, { ok: true });
+      }
+      return send(res, 405, { error: 'method not allowed' });
+    }
 
     if (url.pathname === '/quotes' && req.method === 'GET') {
       if (limited(limits.quotes, who)) return;
@@ -228,24 +273,18 @@ const server = http.createServer(async (req, res) => {
 
     const dev = url.pathname.match(/^\/devices\/([\w-]{8,64})$/);
     if (dev) {
+      // Signed-out phones: one record per phone.
       const id = dev[1];
       if (limited(limits.devices, id)) return;
       if (req.method === 'GET') return send(res, 200, { alerts: (await store.get(id))?.alerts ?? [] });
       if (req.method === 'PUT') {
         const body = await readBody(req);
         const prev = await store.get(id);
-        const incoming: Alert[] = Array.isArray(body.alerts) ? body.alerts.slice(0, 500) : prev?.alerts ?? [];
-        // Keep the server's fired state for alerts it already knows, unless the phone re-armed one.
-        const merged = incoming.map((a) => {
-          const s = prev?.alerts.find((x) => x.id === a.id);
-          if (!s) return a;
-          if (a.active && !s.active && (a.firedAt ?? 0) <= (s.firedAt ?? 0) && !body.rearmed?.includes(a.id)) return s;
-          return a;
-        });
-        const pushToken = typeof body.pushToken === 'string' ? body.pushToken : prev?.pushToken;
-        await store.put(id, { pushToken, alerts: merged, updatedAt: Date.now() });
+        const merged = mergeIncomingAlerts(prev?.alerts, body.alerts, body.rearmed);
+        const pushTokens = typeof body.pushToken === 'string' ? [body.pushToken] : prev ? pushTokensOf(prev) : [];
+        await store.put(id, { pushTokens, alerts: merged, updatedAt: Date.now() });
         tick();
-        return send(res, 200, { alerts: merged, push: Boolean(pushToken) });
+        return send(res, 200, { alerts: merged, push: pushTokens.length > 0 });
       }
     }
 
@@ -284,6 +323,7 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`  live NSE/BSE: ${angel ? 'Angel One SmartAPI' : 'off (Yahoo, may be delayed) - set ANGEL_* in server/.env'}`);
   console.log(`  AI briefings: ${aiEnabled() ? 'on' : 'off - set GROQ_API_KEY in server/.env (free)'}`);
   console.log(`  alerts: ${RUN_ALERTS ? `checked every ${TICK_MS / 1000}s` : 'off in this process (RUN_ALERTS=false)'}`);
+  console.log(`  accounts: ${auth ? `Supabase sign-in${REQUIRE_LOGIN ? ' (required)' : ''}` : 'off - set SUPABASE_URL in server/.env'}`);
   if (!WEB_PROXY) console.log('  web-preview proxy: off');
 });
 
