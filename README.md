@@ -17,6 +17,7 @@ Terminal-style mobile app (Expo / React Native + Expo Router) for NSE, BSE, NYSE
 - **Instant alerts**: connect the Glintick server (Triggers tab) and triggers are checked every 5 s, with a push notification the moment one fires, app open or closed.
 - **Real-time NSE/BSE, streamed**: with Angel One SmartAPI keys on the server, it holds one Angel One WebSocket and pushes Indian stocks and Nifty / Bank Nifty / Sensex to the app as they trade (about twice a second, marked REAL-TIME). While streaming, triggers are checked every second instead of every 5.
 - **Home-screen widget** (Android): your first watchlist with live prices; tap a row to open that stock.
+- **Confluence** (stock page and Claude): five independent readings of a stock, each with its reason and numbers: trend, news sentiment (headlines scored by a finance word list, or by AI on the server), market regime (index trend plus VIX), breadth & sector, and the global backdrop (US, Asia, rupee, crude, yields). It shows how many agree as a 0–100 score, a 30-day price range simulated from the stock's own past moves, and how similar agreement played out over the past two years. Data, not advice.
 - **Accounts & cloud sync** (optional): sign in with an emailed 6-digit code (no password) and your watchlists, portfolio, triggers and currency setting are backed up and kept in step across phones and tablets. New phone? “Sign in to restore” on the first screen brings everything back. Account icon at the top right.
 
 ## Run & Verify
@@ -60,6 +61,7 @@ No single free API covers everything. Glintick combines:
 | `glintick_search_symbols` | Name → symbol (`HDFC Bank` → `HDFCBANK.NS`) |
 | `glintick_get_quotes` | Prices, day range, volume, 52-week range for up to 25 symbols |
 | `glintick_market_overview` | India (indices, sectors, Nifty 50 breadth, top movers), US (indices, gainers/losers/active) or global |
+| `glintick_confluence` | Five independent readings (trend, news sentiment, market regime, breadth & sector, global backdrop), how many agree, a simulated 30-day price range and a two-year historical check |
 | `glintick_stock_report` | Why it's moving, trend, RSI/MACD, ATR, volume, range, returns, support/resistance, valuation, analysts, results date, signal score, notes, headlines |
 | `glintick_price_history` | Daily/weekly OHLCV candles |
 | `glintick_screen` | Screen the Nifty 50 (or your list) by RSI, volume spike, distance from 52-week high, trend, score |
