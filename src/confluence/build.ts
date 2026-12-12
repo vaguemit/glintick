@@ -1,0 +1,212 @@
+// Assembles a full Confluence result for one symbol from injected data access (ConfluenceIO),
+// so the MCP server and the app share one implementation.
+// OWNER: integration agent. Contract in ./types.ts.
+// Every source is fetched with its own catch and every stream is read inside its own try/catch:
+// a missing feed makes that one stream "unavailable" instead of failing the whole result.
+import type { Candle, Snapshot } from '../api';
+import { NIFTY50, isIndianListing, ticker } from '../market';
+import { stockReport } from '../report';
+import { monteCarloRange } from './montecarlo';
+import { classifyRegime, regimeStream } from './regime';
+import { lexiconSentiment, sentimentStream } from './sentiment';
+import { backtestConfluence, breadthStream, combineStreams, globalStream, trendStream } from './streams';
+import { CONFLUENCE_DISCLAIMER } from './types';
+import type { ConfluenceBacktest, ConfluenceIO, ConfluenceResult, GlobalInput, Headline, MonteCarloResult, Regime, StreamKey, StreamReading } from './types';
+
+/** Yahoo sector name -> NSE sector index. Banks are "Financial Services" in Yahoo, so they map to NIFTY FIN SERVICE. */
+export const SECTOR_INDEX: Record<string, { symbol: string; label: string }> = {
+  Technology: { symbol: '^CNXIT', label: 'NIFTY IT' },
+  'Financial Services': { symbol: '^CNXFIN', label: 'NIFTY FIN SERVICE' },
+  Healthcare: { symbol: '^CNXPHARMA', label: 'NIFTY PHARMA' },
+  'Consumer Defensive': { symbol: '^CNXFMCG', label: 'NIFTY FMCG' },
+  'Consumer Cyclical': { symbol: '^CNXAUTO', label: 'NIFTY AUTO' },
+  'Basic Materials': { symbol: '^CNXMETAL', label: 'NIFTY METAL' },
+  Energy: { symbol: '^CNXENERGY', label: 'NIFTY ENERGY' },
+  'Real Estate': { symbol: '^CNXREALTY', label: 'NIFTY REALTY' },
+};
+
+export const GLOBAL_SYMBOLS = ['^GSPC', '^N225', '^HSI', 'USDINR=X', 'CL=F', '^TNX', 'DX-Y.NYB'] as const;
+
+const LABELS: Record<StreamKey, string> = {
+  trend: 'Trend',
+  news: 'News sentiment',
+  regime: 'Market regime',
+  breadth: 'Breadth & sector',
+  global: 'Global backdrop',
+};
+
+/** The reading shown when a stream could not be computed at all. */
+export function unavailableStream(key: StreamKey): StreamReading {
+  return { key, label: LABELS[key], direction: 'neutral', score: 0, reason: `Could not read ${LABELS[key].toLowerCase()} right now.`, available: false };
+}
+
+function safeStream(key: StreamKey, read: () => StreamReading): StreamReading {
+  try {
+    const r = read();
+    return r ? { ...r, key } : unavailableStream(key);
+  } catch {
+    return unavailableStream(key);
+  }
+}
+
+/** Company name without legal suffixes, for news searches: "Infosys Limited" -> "Infosys". */
+export const companyName = (name: string) => name.replace(/\b(Ltd|Limited|LT|Inc|Corp|Corporation)\.?$/i, '').replace(/[\s,.]+$/, '').trim();
+
+const isIndianSymbol = (sym: string) => isIndianListing(sym) || sym.startsWith('^NSE') || sym.startsWith('^CNX') || sym.startsWith('^BSE');
+
+function orElse<T>(fallback: T): () => T {
+  return () => fallback;
+}
+
+const finite = (n: number | undefined | null): n is number => n != null && Number.isFinite(n);
+
+export async function buildConfluence(symbol: string, io: ConfluenceIO, opts?: { now?: number; simulate?: boolean; backtest?: boolean }): Promise<ConfluenceResult> {
+  const sym = symbol.trim().toUpperCase();
+  const now = opts?.now ?? Date.now();
+  const simulate = opts?.simulate ?? true;
+  const wantBacktest = opts?.backtest ?? true;
+  const india = isIndianSymbol(sym);
+  const bench = india ? '^NSEI' : '^GSPC';
+  const indexLabel = india ? 'Nifty 50' : 'S&P 500';
+  const vixSym = india ? '^INDIAVIX' : '^VIX';
+  // The sector is only known after io.sector answers, so for Indian listings every NSE sector index
+  // rides along in the one quotes call (a handful of symbols) and the right one is picked afterwards.
+  const sectorSyms = india ? Object.values(SECTOR_INDEX).map((x) => x.symbol) : [];
+  const want = [...new Set([sym, bench, vixSym, ...sectorSyms, ...GLOBAL_SYMBOLS, ...(india ? NIFTY50 : [])])];
+
+  const [quotesRes, stockDaily, indexDaily, vixDaily, sectorName] = await Promise.all([
+    io.quotes(want).then(
+      (q) => ({ ok: true as const, q }),
+      (e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : String(e) }),
+    ),
+    io.daily(sym).catch(orElse<Candle[]>([])),
+    bench === sym ? Promise.resolve<Candle[] | null>(null) : io.daily(bench).catch(orElse<Candle[]>([])),
+    io.daily(vixSym).catch(orElse<Candle[]>([])),
+    india && io.sector ? io.sector(sym).catch(orElse<string | undefined>(undefined)) : Promise.resolve<string | undefined>(undefined),
+  ]);
+  if (!quotesRes.ok) throw new Error(`Could not fetch market data for "${sym}" right now (${quotesRes.error}). Try again in a moment.`);
+  const q: Record<string, Snapshot> = quotesRes.q;
+  const snap = q[sym];
+  if (!snap || !finite(snap.price))
+    throw new Error(`No market data for "${sym}". Check the symbol: NSE stocks end in .NS (RELIANCE.NS), BSE stocks in .BO (500325.BO), US stocks have no suffix (AAPL), indices start with ^ (^NSEI).`);
+  const indexCandles = indexDaily ?? stockDaily; // the stock is the benchmark itself
+
+  const company = companyName(snap.name || sym) || sym;
+  const query = sym.startsWith('^') ? company : `${company} stock`;
+  const headlines: Headline[] | null = await io.news(query, india ? 'IN' : 'US').catch(() => null);
+
+  // ---- trend
+  const trend = safeStream('trend', () => trendStream(stockReport({ snapshot: snap, daily: stockDaily, now })));
+
+  // ---- news sentiment (LLM when supplied, lexicon otherwise)
+  let news: StreamReading;
+  if (!headlines || !headlines.length) {
+    news = safeStream('news', () => sentimentStream(null));
+  } else {
+    const llm = io.llmSentiment ? await io.llmSentiment(headlines, company).catch(() => null) : null;
+    news = safeStream('news', () => sentimentStream(llm ?? lexiconSentiment(headlines, { company, aliases: [ticker(sym)], now })));
+  }
+
+  // ---- breadth of the Nifty 50 (India only)
+  let breadth: { advancing: number; declining: number } | undefined;
+  if (india) {
+    const members = NIFTY50.map((s) => q[s]).filter((x): x is Snapshot => Boolean(x) && finite(x.changePct));
+    if (members.length >= 10) breadth = { advancing: members.filter((m) => m.changePct > 0).length, declining: members.filter((m) => m.changePct < 0).length };
+  }
+
+  // ---- market regime
+  let regime: Regime | undefined;
+  try {
+    const vixQuote = q[vixSym];
+    regime = indexCandles.length
+      ? classifyRegime({
+          index: indexCandles,
+          indexLabel,
+          vix: vixQuote && finite(vixQuote.price) ? vixQuote.price : undefined,
+          vixHistory: vixDaily.length ? vixDaily.map((c) => c.c) : undefined,
+          breadth,
+        })
+      : undefined;
+  } catch {
+    regime = undefined;
+  }
+  const regimeFound = regime ?? null;
+  const regimeReading = safeStream('regime', () => regimeStream(regimeFound));
+
+  // ---- breadth & sector
+  const sectorMap = sectorName ? SECTOR_INDEX[sectorName] : undefined;
+  const sectorQuote = sectorMap ? q[sectorMap.symbol] : undefined;
+  const benchQuote = q[bench];
+  const breadthReading = safeStream('breadth', () =>
+    breadthStream({
+      breadth,
+      sector:
+        sectorMap && sectorQuote && finite(sectorQuote.changePct)
+          ? {
+              label: sectorMap.label,
+              changePct: sectorQuote.changePct,
+              vs50dPct: sectorQuote.sma50 ? ((sectorQuote.price - sectorQuote.sma50) / sectorQuote.sma50) * 100 : undefined,
+            }
+          : undefined,
+      stockChangePct: finite(snap.changePct) ? snap.changePct : undefined,
+      indexChangePct: benchQuote && finite(benchQuote.changePct) ? benchQuote.changePct : undefined,
+      indexLabel,
+    }),
+  );
+
+  // ---- global backdrop
+  const chg = (s: string) => (q[s] && finite(q[s].changePct) ? q[s].changePct : undefined);
+  const asia = [chg('^N225'), chg('^HSI')].filter(finite);
+  const tnx = q['^TNX'];
+  const globalInput: GlobalInput = {
+    isIndian: india,
+    usIndexPct: chg('^GSPC'),
+    asiaPct: asia.length ? asia.reduce((a, b) => a + b, 0) / asia.length : undefined,
+    usdinrPct: chg('USDINR=X'),
+    crudePct: chg('CL=F'),
+    // ^TNX is quoted as the yield in percent, so its change is in percentage points: x100 = basis points.
+    us10yChangeBp: tnx && finite(tnx.change) ? Math.round(tnx.change * 100 * 10) / 10 : undefined,
+    dollarIndexPct: chg('DX-Y.NYB'),
+  };
+  const anyGlobal = Object.entries(globalInput).some(([k, v]) => k !== 'isIndian' && v != null);
+  const global = safeStream('global', () => globalStream(anyGlobal ? globalInput : null));
+
+  const streams = [trend, news, regimeReading, breadthReading, global];
+  const summary = combineStreams(streams);
+
+  let range: MonteCarloResult | undefined;
+  if (simulate) {
+    try {
+      range = monteCarloRange(stockDaily, { days: 30 }) ?? undefined;
+    } catch {
+      range = undefined;
+    }
+  }
+
+  let backtest: ConfluenceBacktest | undefined;
+  if (wantBacktest && stockDaily.length && indexCandles.length) {
+    try {
+      // One year minus the 200-day warm-up leaves only ~50 testable days; use longer history when offered.
+      const longer = async (s: string, fallback: Candle[]) => (io.history ? await io.history(s).catch(() => fallback) : fallback);
+      const [stockLong, indexLong] = await Promise.all([longer(sym, stockDaily), longer(bench, indexCandles)]);
+      backtest = backtestConfluence(stockLong.length > stockDaily.length ? stockLong : stockDaily, indexLong.length > indexCandles.length ? indexLong : indexCandles);
+    } catch {
+      backtest = undefined;
+    }
+  }
+
+  return {
+    symbol: snap.symbol || sym,
+    name: snap.name || sym,
+    currency: snap.currency,
+    price: snap.price,
+    changePct: Math.round(snap.changePct * 100) / 100,
+    asOf: new Date(now).toISOString(),
+    streams,
+    summary,
+    regime,
+    range,
+    backtest,
+    disclaimer: CONFLUENCE_DISCLAIMER,
+  };
+}
