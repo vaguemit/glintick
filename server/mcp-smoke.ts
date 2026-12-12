@@ -29,7 +29,7 @@ async function call(name: string, args: Record<string, unknown>, show = 600) {
 
 const { tools } = await client.listTools();
 console.log('tools:', tools.map((t) => t.name).join(', '));
-assert.equal(tools.length, 13);
+assert.equal(tools.length, 14);
 for (const t of tools) assert.ok(t.description && t.annotations, `${t.name} needs a description and annotations`);
 
 let r = await call('glintick_search_symbols', { query: 'HDFC Bank', limit: 3 });
@@ -46,6 +46,12 @@ assert.ok(!r.isError && /Trend:/.test(text(r)) && /Signal score/.test(text(r)));
 
 r = await call('glintick_stock_report', { symbol: 'AAPL', include_news: false, response_format: 'json' }, 300);
 assert.ok(!r.isError && (r.structuredContent as { symbol?: string }).symbol === 'AAPL');
+
+r = await call('glintick_confluence', { symbol: 'TCS.NS' }, 2500);
+assert.ok(!r.isError && /streams/.test(text(r)), 'confluence should read the streams for TCS');
+
+r = await call('glintick_confluence', { symbol: 'AAPL', simulate: false, response_format: 'json' }, 300);
+assert.ok(!r.isError && (r.structuredContent as { streams?: unknown[] }).streams?.length === 5, 'confluence JSON should carry 5 streams');
 
 r = await call('glintick_price_history', { symbol: 'INFY.NS', limit: 5 }, 700);
 assert.ok(!r.isError && /\| date \|/.test(text(r)));

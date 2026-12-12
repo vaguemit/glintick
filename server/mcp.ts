@@ -8,7 +8,9 @@ import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import * as z from 'zod/v4';
 import { installYahooCookieJar } from './yahoo.ts';
 import { PaperBook } from './paper.ts';
+import { groqSentiment } from './sentimentGroq.ts';
 import type { Candle, Snapshot, Summary } from '../src/api.ts';
+import type { ConfluenceIO, ConfluenceResult } from '../src/confluence/types.ts';
 
 // stdout carries the protocol: anything the shared code logs goes to stderr instead.
 console.log = (...a: unknown[]) => console.error(...a);
@@ -21,6 +23,8 @@ const { candleDate, testRule } = await import('../src/ruleTest.ts');
 const { positionSize, checkPlan } = await import('../src/tradeMath.ts');
 const { briefingFacts } = await import('../src/briefing.ts');
 const { last, pulseScore, rsi, sma } = await import('../src/indicators.ts');
+const { buildConfluence } = await import('../src/confluence/build.ts');
+const { rangeSentence } = await import('../src/confluence/montecarlo.ts');
 
 const SERVER_URL = (process.env.GLINTICK_SERVER_URL ?? '').trim().replace(/\/+$/, '');
 const SERVER_KEY = process.env.GLINTICK_SERVER_KEY ?? '';
@@ -110,6 +114,44 @@ const FIELD = z
   .describe('last = price; changePct = % change on the day; relVolume = volume ÷ 20-day average; rsi14 = 14-day RSI; sma50Pct / sma200Pct = % above (+) or below (−) that moving average');
 const CONDITION = z.strictObject({ field: FIELD, op: z.enum(['above', 'below']).describe('above means ≥, below means ≤'), value: z.number().describe('Threshold, e.g. 30 for RSI, -3 for a 3% fall, 2 for double volume') });
 
+// ------------------------------------------------------------------ confluence formatting
+const cell = (t: string) => t.replace(/\|/g, '/').replace(/\s+/g, ' ').trim();
+const signed = (n: number) => `${n > 0 ? '+' : ''}${Math.round(n)}`;
+
+function confluenceMarkdown(r: ConfluenceResult): string {
+  const c = r.currency;
+  const newsStream = r.streams.find((x) => x.key === 'news');
+  const evidence = newsStream?.available ? (newsStream.evidence ?? []).slice(0, 3) : [];
+  let range = '';
+  if (r.range) {
+    try {
+      range = rangeSentence(r.range, c);
+    } catch {
+      range = '';
+    }
+  }
+  const bt = r.backtest;
+  const pctOf = (x: number | null) => (x == null ? '—' : `${x.toFixed(0)}%`);
+  const btLine = bt
+    ? bt.signals
+      ? `**Historical check** (${bt.rule}, ${bt.horizonDays}-day horizon): ${bt.signals} past signals averaged ${pctS(bt.avgReturnPct)} and rose ${pctOf(bt.upPct)} of the time, vs ${pctS(bt.baselineAvgPct)} and ${pctOf(bt.baselineUpPct)} on all days. ${bt.caveat}`
+      : `**Historical check** (${bt.rule}): ${bt.caveat} For reference, the stock's ordinary ${bt.horizonDays}-day return over the period averaged ${pctS(bt.baselineAvgPct)} and was positive ${pctOf(bt.baselineUpPct)} of the time.`
+    : '';
+  return [
+    `## Confluence: ${r.name} (${r.symbol})`,
+    `${money(r.price, c)} ${pctS(r.changePct)} today · as of ${r.asOf.slice(0, 16).replace('T', ' ')} UTC`,
+    `\n**${r.summary.headline}** Confluence score **${r.summary.score}/100** (${r.summary.aligned} of ${r.summary.of} available streams aligned; 50 = no edge).`,
+    '\n| stream | reading | score | why |',
+    '|---|---|---|---|',
+    ...r.streams.map((x) => `| ${x.label} | ${x.available ? x.direction : 'no data'} | ${x.available ? signed(x.score) : '—'} | ${cell(x.reason)} |`),
+    r.regime ? `\n**Market regime:** ${r.regime.description}` : '',
+    range ? `\n**Simulated range:** ${range}` : '',
+    btLine ? `\n${btLine}` : '',
+    evidence.length ? `\n**Headlines behind the news reading:**\n${evidence.map((e) => `- ${e.text}${e.source ? ` (${e.source})` : ''}`).join('\n')}` : '',
+    `\n_${r.disclaimer}_`,
+  ].filter(Boolean).join('\n');
+}
+
 const paper = new PaperBook();
 
 // ------------------------------------------------------------------ server
@@ -119,6 +161,7 @@ function createServer(): McpServer {
     {
       instructions: `Glintick: market data and analysis for Indian (NSE/BSE) and US stocks, indices, FX, commodities and crypto.
 Use it to look up prices, explain moves, study a stock, screen the Nifty 50, test trigger rules on past data, size and sanity-check trades, and practise with a paper account.
+Confluence (glintick_confluence) reads five independent streams for one stock (trend, news sentiment, market regime, breadth & sector, global backdrop), says how many agree, simulates a 30-day price range from the stock's own history and checks how similar agreement played out in the past.
 It cannot place real orders: real trades happen in the user's broker app. Everything it returns is data and rule-based calculation, not investment advice; present it that way and don't tell the user to buy or sell.
 Symbols: NSE stocks end in .NS (RELIANCE.NS), BSE in .BO, US have no suffix (AAPL), indices start with ^ (^NSEI = Nifty 50, ^BSESN = Sensex). Use glintick_search_symbols when unsure.`,
     },
@@ -290,6 +333,48 @@ Use for "analyse TCS", "what's going on with Reliance", or before planning a tra
           `\n_${NOT_ADVICE}_`,
         ].filter(Boolean).join('\n'),
       );
+    },
+  );
+
+  server.registerTool(
+    'glintick_confluence',
+    {
+      title: 'Confluence: how many signals agree',
+      description: `Five independent readings of one stock's situation and how many of them agree, as a 0–100 Confluence score (50 = no edge; higher = the streams lean bullish together, lower = bearish together).
+Streams:
+- Trend: the stock's own price vs its 20/50/200-day averages, momentum (RSI, MACD) and recent returns
+- News sentiment: recent headlines about the company scored positive/negative (an open model when the server has a Groq key, otherwise a transparent word list), with the headlines that drove it
+- Market regime: is the benchmark (Nifty 50 for Indian stocks, S&P 500 for US) trending up/down or range-bound, and is volatility (India VIX / VIX) calm or stressed
+- Breadth & sector: how many Nifty 50 stocks are rising, how the stock's sector index (e.g. NIFTY IT) is doing, and the stock vs its index today
+- Global backdrop: S&P 500, Asian markets, crude oil, US 10-year yield, dollar index and (for India) the rupee
+Also returns a simulated 30-trading-day price range (resampling the stock's own past daily moves, when simulate is true) and a small historical check of how the price-based part of this agreement played out before.
+Streams with missing data are shown as "no data" and not counted.
+Use for "is everything lining up for Infosys?", "do the signals agree on TCS?", "what's the overall picture for AAPL?". It reports agreement, not a prediction. ${NOT_ADVICE}`,
+      inputSchema: z.strictObject({
+        symbol: SYMBOL,
+        simulate: z.boolean().default(true).describe('Add the simulated 30-day price range (bootstrap of past daily moves)'),
+        response_format: FORMAT,
+      }),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    async ({ symbol, simulate, response_format }) => {
+      const io: ConfluenceIO = {
+        quotes,
+        daily,
+        history: async (sym) => (await timeout(fetchCandles(sym, '2y'), 20_000, `Fetching ${sym} history`)).candles,
+        news: async (query, region) =>
+          (await timeout(fetchNews(query, region, 15), 15_000, 'News')).map((x) => ({ title: x.title, source: x.source, link: x.link, time: x.time })),
+        sector: async (sym) => {
+          try {
+            return (await timeout(fetchSummary(sym), 20_000, 'Company data')).profile?.sector;
+          } catch {
+            return undefined;
+          }
+        },
+        llmSentiment: process.env.GROQ_API_KEY ? (headlines, company) => groqSentiment(headlines, company, { apiKey: process.env.GROQ_API_KEY }) : undefined,
+      };
+      const r: ConfluenceResult = await buildConfluence(symbol, io, { simulate, backtest: true });
+      return reply(response_format, r as unknown as Record<string, unknown>, () => confluenceMarkdown(r));
     },
   );
 
