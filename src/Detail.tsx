@@ -57,6 +57,7 @@ import { Badge, C, Chip, Empty, IconButton, Loading, Panel, Press, RangeBar, Seg
 import { useContentWidth } from './layout';
 import { ZoomableChart } from './ZoomChart';
 import { WhyMoving } from './WhyMoving';
+import { ConfluencePanel } from './ConfluencePanel';
 import { fetchLiveQuotes } from './server';
 import { fromWire, liveStream } from './stream';
 import { useRouter } from 'expo-router';
@@ -338,6 +339,8 @@ export default function Detail({
             </Panel>
 
             <WhyMoving symbol={symbol} snap={snap} avgVolume={snap.avgVolume ?? summary?.stats.avgVolume} nextEarnings={summary?.nextEarnings} />
+
+            <ConfluencePanel symbol={symbol} />
 
             <Panel title="Key statistics">
               <RangeBar title="Day range" low={snap.low} high={snap.high} value={snap.price} marks={snap.open ? [{ v: snap.open, color: C.blue }] : undefined} />
