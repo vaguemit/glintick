@@ -156,8 +156,8 @@ export async function fetchQuotes(symbols: string[]): Promise<Record<string, Quo
 
 // ---------------------------------------------------------------- candles
 export type Candle = { t: number; o: number; h: number; l: number; c: number; v: number };
-export type Range = '1d' | '5d' | '1mo' | '6mo' | '1y' | '5y' | 'max';
-const INTERVAL: Record<Range, string> = { '1d': '5m', '5d': '15m', '1mo': '1h', '6mo': '1d', '1y': '1d', '5y': '1wk', max: '1mo' };
+export type Range = '1d' | '5d' | '1mo' | '6mo' | '1y' | '2y' | '5y' | 'max';
+const INTERVAL: Record<Range, string> = { '1d': '5m', '5d': '15m', '1mo': '1h', '6mo': '1d', '1y': '1d', '2y': '1d', '5y': '1wk', max: '1mo' };
 
 export async function fetchCandles(symbol: string, range: Range): Promise<{ candles: Candle[]; prevClose: number; currency: string }> {
   const json = await getJson(`${Q1}/v8/finance/chart/${encodeURIComponent(symbol)}?interval=${INTERVAL[range]}&range=${range}`);
