@@ -156,3 +156,13 @@ export async function fetchLiveQuotes(symbols: string[]): Promise<Record<string,
 export async function fetchAiBriefing(symbol: string): Promise<{ text: string; model: string }> {
   return call<{ text: string; model: string }>('/briefing', { method: 'POST', body: JSON.stringify({ symbol }) }, 60_000);
 }
+
+/** AI-written Confluence summary that cites the given facts (sentences are checked on the server). */
+export async function fetchAiNarrative(
+  symbol: string,
+  name: string,
+  facts: { id: number; kind: string; text: string }[],
+): Promise<{ sentences: { text: string; cites: number[] }[]; model: string }> {
+  const body = JSON.stringify({ symbol, name, facts: facts.map(({ id, kind, text }) => ({ id, kind, text })) });
+  return call<{ sentences: { text: string; cites: number[] }[]; model: string }>('/narrative', { method: 'POST', body }, 60_000);
+}

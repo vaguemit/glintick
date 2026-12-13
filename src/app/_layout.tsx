@@ -110,6 +110,7 @@ export default function RootLayout() {
           <Stack.Screen name="chart/[symbol]" options={{ animation: 'fade', orientation: 'all' }} />
           <Stack.Screen name="onboarding" options={{ animation: 'fade', gestureEnabled: false }} />
           <Stack.Screen name="account" options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="terminal" options={{ animation: 'fade' }} />
         </Stack>
       </SplitProvider>
       </CloudProvider>

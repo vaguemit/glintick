@@ -25,6 +25,10 @@ const { briefingFacts } = await import('../src/briefing.ts');
 const { last, pulseScore, rsi, sma } = await import('../src/indicators.ts');
 const { buildConfluence } = await import('../src/confluence/build.ts');
 const { rangeSentence } = await import('../src/confluence/montecarlo.ts');
+const { loadConfluenceHistory } = await import('../src/confluence/history.ts');
+const { ruleNarrative } = await import('../src/confluence/narrative.ts');
+const { scorecardSentence } = await import('../src/confluence/scorecard.ts');
+type ConfluenceHistory = import('../src/confluence/history.ts').ConfluenceHistory;
 
 const SERVER_URL = (process.env.GLINTICK_SERVER_URL ?? '').trim().replace(/\/+$/, '');
 const SERVER_KEY = process.env.GLINTICK_SERVER_KEY ?? '';
@@ -118,7 +122,7 @@ const CONDITION = z.strictObject({ field: FIELD, op: z.enum(['above', 'below']).
 const cell = (t: string) => t.replace(/\|/g, '/').replace(/\s+/g, ' ').trim();
 const signed = (n: number) => `${n > 0 ? '+' : ''}${Math.round(n)}`;
 
-function confluenceMarkdown(r: ConfluenceResult): string {
+function confluenceMarkdown(r: ConfluenceResult, hist?: ConfluenceHistory | null): string {
   const c = r.currency;
   const newsStream = r.streams.find((x) => x.key === 'news');
   const evidence = newsStream?.available ? (newsStream.evidence ?? []).slice(0, 3) : [];
@@ -130,6 +134,7 @@ function confluenceMarkdown(r: ConfluenceResult): string {
       range = '';
     }
   }
+  const narrative = ruleNarrative(r, hist ?? null);
   const bt = r.backtest;
   const pctOf = (x: number | null) => (x == null ? '—' : `${x.toFixed(0)}%`);
   const btLine = bt
@@ -141,6 +146,7 @@ function confluenceMarkdown(r: ConfluenceResult): string {
     `## Confluence: ${r.name} (${r.symbol})`,
     `${money(r.price, c)} ${pctS(r.changePct)} today · as of ${r.asOf.slice(0, 16).replace('T', ' ')} UTC`,
     `\n**${r.summary.headline}** Confluence score **${r.summary.score}/100** (${r.summary.aligned} of ${r.summary.of} available streams aligned; 50 = no edge).`,
+    `**Coherence ${r.summary.coherence.grade}** (${r.summary.coherence.value}/100): ${r.summary.coherence.sentence}`,
     '\n| stream | reading | score | why |',
     '|---|---|---|---|',
     ...r.streams.map((x) => `| ${x.label} | ${x.available ? x.direction : 'no data'} | ${x.available ? signed(x.score) : '—'} | ${cell(x.reason)} |`),
@@ -148,8 +154,27 @@ function confluenceMarkdown(r: ConfluenceResult): string {
     range ? `\n**Simulated range:** ${range}` : '',
     btLine ? `\n${btLine}` : '',
     evidence.length ? `\n**Headlines behind the news reading:**\n${evidence.map((e) => `- ${e.text}${e.source ? ` (${e.source})` : ''}`).join('\n')}` : '',
+    hist && hist.points.length >= 2 ? historyMarkdown(hist) : '',
+    `\n**Cited summary (rules):** ${narrative.sentences.map((x) => `${x.text} [${x.cites.join('][')}]`).join(' ')}`,
+    `\n**Facts cited:**\n${narrative.facts.filter((f) => narrative.sentences.some((x) => x.cites.includes(f.id))).map((f) => `[${f.id}] ${f.text}${f.link ? ` (${f.link})` : ''}`).join('\n')}`,
+    `\n**Track record:** ${scorecardSentence()}`,
     `\n_${r.disclaimer}_`,
   ].filter(Boolean).join('\n');
+}
+
+function historyMarkdown(h: ConfluenceHistory): string {
+  const pts = h.points;
+  const scores = pts.map((p) => p.score);
+  // One sampled row every ~10 sessions keeps the table short.
+  const every = Math.max(1, Math.round(pts.length / 18));
+  const rows = pts.filter((_, i) => i % every === 0 || i === pts.length - 1);
+  return [
+    `\n**Score history** (${pts.length} sessions, ${pts[0].date} to ${pts[pts.length - 1].date}): price-based score ranged ${Math.min(...scores)}–${Math.max(...scores)}. ${h.stabilitySentence}`,
+    '\n| date | close | score | reading |',
+    '|---|---|---|---|',
+    ...rows.map((p) => `| ${p.date} | ${n2(p.close)} | ${p.score} | ${p.direction} (${p.aligned}/${p.of}) |`),
+    `\n_${h.note}_`,
+  ].join('\n');
 }
 
 const paper = new PaperBook();
@@ -347,17 +372,18 @@ Streams:
 - Market regime: is the benchmark (Nifty 50 for Indian stocks, S&P 500 for US) trending up/down or range-bound, and is volatility (India VIX / VIX) calm or stressed
 - Breadth & sector: how many Nifty 50 stocks are rising, how the stock's sector index (e.g. NIFTY IT) is doing, and the stock vs its index today
 - Global backdrop: S&P 500, Asian markets, crude oil, US 10-year yield, dollar index and (for India) the rupee
-Also returns a simulated 30-trading-day price range (resampling the stock's own past daily moves, when simulate is true) and a small historical check of how the price-based part of this agreement played out before.
+Also returns coherence (how strongly the streams agree, graded A–D, not just how many), a short summary in which every sentence cites numbered facts, a simulated 30-trading-day price range (resampling the stock's own past daily moves, when simulate is true), a small historical check, optionally the price-based score over the last 180 sessions (history: true), and the score's 10-year track record: in that test it did NOT predict returns, so present it as a description of today, never a forecast.
 Streams with missing data are shown as "no data" and not counted.
 Use for "is everything lining up for Infosys?", "do the signals agree on TCS?", "what's the overall picture for AAPL?". It reports agreement, not a prediction. ${NOT_ADVICE}`,
       inputSchema: z.strictObject({
         symbol: SYMBOL,
         simulate: z.boolean().default(true).describe('Add the simulated 30-day price range (bootstrap of past daily moves)'),
+        history: z.boolean().default(false).describe('Add the price-based score for each of the last 180 sessions (about 10 more data requests)'),
         response_format: FORMAT,
       }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
-    async ({ symbol, simulate, response_format }) => {
+    async ({ symbol, simulate, history, response_format }) => {
       const io: ConfluenceIO = {
         quotes,
         daily,
@@ -374,7 +400,10 @@ Use for "is everything lining up for Infosys?", "do the signals agree on TCS?", 
         llmSentiment: process.env.GROQ_API_KEY ? (headlines, company) => groqSentiment(headlines, company, { apiKey: process.env.GROQ_API_KEY }) : undefined,
       };
       const r: ConfluenceResult = await buildConfluence(symbol, io, { simulate, backtest: true });
-      return reply(response_format, r as unknown as Record<string, unknown>, () => confluenceMarkdown(r));
+      const hist = history ? await loadConfluenceHistory(r.symbol, io, { sessions: 180 }).catch(() => null) : null;
+      const narrative = ruleNarrative(r, hist);
+      const data = { ...r, ...(hist ? { history: hist } : {}), narrative, trackRecord: scorecardSentence() };
+      return reply(response_format, data as unknown as Record<string, unknown>, () => confluenceMarkdown(r, hist));
     },
   );
 

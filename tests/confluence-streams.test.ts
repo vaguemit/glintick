@@ -223,7 +223,10 @@ test('combine: split, unavailable excluded, and empty', () => {
   assert.equal(one.aligned, 1);
   assert.equal(one.headline, 'No clear lean: 1 bullish (trend), 2 neutral.');
 
-  assert.deepEqual(combineStreams([]), { score: 50, direction: 'neutral', aligned: 0, of: 0, headline: 'No streams have data.' });
+  assert.deepEqual(combineStreams([]), {
+    score: 50, direction: 'neutral', aligned: 0, of: 0, headline: 'No streams have data.',
+    coherence: { value: 0, grade: 'D', strength: 0, agreement: 0, sentence: 'No streams have data.' },
+  });
   assert.equal(combineStreams([T(50, false)]).headline, 'No streams have data.');
   assert.equal(combineStreams([T(0), N(5)]).headline, 'All 2 streams with data read neutral.');
 });

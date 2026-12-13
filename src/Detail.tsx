@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Modal, ScrollView, Text, TextInput, View, Linking } from 'react-native';
+import { Modal, Platform, ScrollView, Text, TextInput, View, Linking } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   Candle,
@@ -259,6 +259,14 @@ export default function Detail({
         <View style={s.between}>
           <View style={{ marginLeft: -10 }}><IconButton name={embedded ? 'close' : 'arrow-left'} label={embedded ? 'Close' : 'Back'} onPress={onBack} /></View>
           <View style={[s.row, { gap: 8 }]}>
+            {Platform.OS === 'web' ? (
+              <Chip
+                icon="console"
+                label="Terminal"
+                a11y="Open this stock in terminal mode"
+                onPress={() => router.push({ pathname: '/terminal', params: { symbol } })}
+              />
+            ) : null}
             <Chip
               icon={heldPosition ? 'briefcase' : 'briefcase-plus-outline'}
               label={heldPosition ? `${heldPosition.qty} held` : 'Position'}

@@ -52,7 +52,7 @@ function safeStream(key: StreamKey, read: () => StreamReading): StreamReading {
 /** Company name without legal suffixes, for news searches: "Infosys Limited" -> "Infosys". */
 export const companyName = (name: string) => name.replace(/\b(Ltd|Limited|LT|Inc|Corp|Corporation)\.?$/i, '').replace(/[\s,.]+$/, '').trim();
 
-const isIndianSymbol = (sym: string) => isIndianListing(sym) || sym.startsWith('^NSE') || sym.startsWith('^CNX') || sym.startsWith('^BSE');
+export const isIndianSymbol = (sym: string) => isIndianListing(sym) || sym.startsWith('^NSE') || sym.startsWith('^CNX') || sym.startsWith('^BSE');
 
 function orElse<T>(fallback: T): () => T {
   return () => fallback;

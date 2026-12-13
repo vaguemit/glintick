@@ -6,7 +6,7 @@ import type { Candle } from '../api';
 import type { StockReport } from '../report';
 import { sma } from '../indicators';
 import { candleDate } from '../ruleTest';
-import type { BreadthInput, ConfluenceBacktest, ConfluenceSummary, Direction, GlobalInput, StreamReading } from './types';
+import type { BreadthInput, Coherence, CoherenceGrade, ConfluenceBacktest, ConfluenceSummary, Direction, GlobalInput, StreamReading } from './types';
 
 // ------------------------------------------------------------------ helpers
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
@@ -181,12 +181,47 @@ export function globalStream(input: GlobalInput | null): StreamReading {
   return reading(key, label, avg * 1.3, reason, sorted.map((x) => ({ text: capFirst(x.text), value: x.value })));
 }
 
+// ------------------------------------------------------------------ coherence
+/**
+ * How strongly the available streams agree. Net agreement = |Σ score| ÷ Σ |score| (1 when every
+ * reading points one way, 0 when they cancel out); the value is that × 100, scaled down when the
+ * average strength is under 30 (faint readings can't look "coherent") and when fewer than half the
+ * streams lean the leading way (two strong streams with three near zero isn't broad agreement).
+ */
+export function coherenceOf(streams: StreamReading[]): Coherence {
+  const live = streams.filter((s) => s.available);
+  if (!live.length) return { value: 0, grade: 'D', strength: 0, agreement: 0, sentence: 'No streams have data.' };
+  const scores = live.map((s) => clamp(s.score, -100, 100));
+  const pos = scores.filter((x) => x > 0).reduce((a, b) => a + b, 0);
+  const neg = -scores.filter((x) => x < 0).reduce((a, b) => a + b, 0);
+  const total = pos + neg;
+  if (!total) return { value: 0, grade: 'D', strength: 0, agreement: 0, sentence: 'Every reading is flat, so there is nothing to agree on.' };
+  const strength = Math.round(total / live.length);
+  const net = Math.abs(pos - neg) / total;
+  const side = pos >= neg ? 'bullish' : 'bearish';
+  const leading = live.filter((s) => s.direction === side).length;
+  const majority = Math.ceil(live.length / 2);
+  const participation = Math.min(1, leading / majority);
+  const value = Math.round(net * 100 * Math.min(1, total / live.length / 30) * participation);
+  const agreement = Math.round((Math.max(pos, neg) / total) * 100);
+  const grade: CoherenceGrade = value >= 75 ? 'A' : value >= 50 ? 'B' : value >= 25 ? 'C' : 'D';
+  let sentence: string;
+  if (strength < 15) sentence = `The readings are weak (average strength ${strength} of 100), so their agreement means little.`;
+  else if (agreement >= 65 && leading < majority)
+    sentence = `${agreement}% of the readings' combined strength leans ${side}, but only ${leading} of ${live.length} streams carry it; the rest are near zero or opposed.`;
+  else if (agreement >= 85) sentence = `${agreement}% of the readings' combined strength leans ${side}: they agree closely.`;
+  else if (agreement >= 65) sentence = `${agreement}% of the readings' combined strength leans ${side}, with some pulling the other way.`;
+  else sentence = `The readings pull in different directions and largely cancel out (${agreement}% leans ${side}).`;
+  return { value, grade, strength, agreement, sentence };
+}
+
 // ------------------------------------------------------------------ summary
 /** Combines stream readings into the summary (unavailable streams excluded). */
 export function combineStreams(streams: StreamReading[]): ConfluenceSummary {
   const live = streams.filter((s) => s.available);
   const of = live.length;
-  if (!of) return { score: 50, direction: 'neutral', aligned: 0, of: 0, headline: 'No streams have data.' };
+  const coherence = coherenceOf(live);
+  if (!of) return { score: 50, direction: 'neutral', aligned: 0, of: 0, headline: 'No streams have data.', coherence };
   const bull = live.filter((s) => s.direction === 'bullish');
   const bear = live.filter((s) => s.direction === 'bearish');
   const neutralN = of - bull.length - bear.length;
@@ -212,7 +247,7 @@ export function combineStreams(streams: StreamReading[]): ConfluenceSummary {
     if (neutralN) parts.push(`${neutralN} neutral`);
     headline = `${bull.length && bear.length ? 'Streams are split' : 'No clear lean'}: ${parts.join(', ')}.`;
   }
-  return { score, direction, aligned, of, headline };
+  return { score, direction, aligned, of, headline, coherence };
 }
 
 // ------------------------------------------------------------------ backtest

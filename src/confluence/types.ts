@@ -107,6 +107,25 @@ export type GlobalInput = {
   dollarIndexPct?: number;
 };
 
+export type CoherenceGrade = 'A' | 'B' | 'C' | 'D';
+
+/** How strongly the streams agree, not just how many: net agreement weighted by strength. */
+export type Coherence = {
+  /**
+   * 0..100. Net agreement (|Σ scores| ÷ Σ |scores|, so 100 = every reading points one way and
+   * 0 = they cancel out), discounted when the average strength is under 30.
+   */
+  value: number;
+  /** A ≥ 75, B ≥ 50, C ≥ 25, D below. */
+  grade: CoherenceGrade;
+  /** Average absolute stream score, 0..100. */
+  strength: number;
+  /** Share of the combined strength on the leading side, 50..100 (0 when every reading is flat). */
+  agreement: number;
+  /** One plain sentence. */
+  sentence: string;
+};
+
 export type ConfluenceSummary = {
   /** 0..100: 50 = no edge, higher = streams agree bullish, lower = agree bearish. */
   score: number;
@@ -117,6 +136,7 @@ export type ConfluenceSummary = {
   of: number;
   /** One sentence, e.g. "4 of 5 streams lean bullish: trend, news, regime and breadth." */
   headline: string;
+  coherence: Coherence;
 };
 
 export type ConfluenceBacktest = {

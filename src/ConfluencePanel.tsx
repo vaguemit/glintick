@@ -1,30 +1,17 @@
 // "Confluence" panel: five independent readings of the stock's situation (trend, news, market
-// regime, breadth & sector, global backdrop), how many agree, a simulated 30-day range and a
-// small historical check. Built from the app's own cached data; data, not advice.
-import React, { useEffect, useState } from 'react';
+// regime, breadth & sector, global backdrop), how many agree and how strongly (coherence), a cited
+// summary, the score over the last 180 sessions, a simulated 30-day range, a small historical check
+// and the score's 10-year track record. Built from the app's own cached data; data, not advice.
+import React, { useState } from 'react';
 import { Linking, Text, View } from 'react-native';
-import { fetchCandlesCached, fetchNewsCached, fetchSnapshotsCached, fetchSummaryCached } from './cache';
-import { buildConfluence } from './confluence/build';
 import { rangeSentence } from './confluence/montecarlo';
-import type { ConfluenceBacktest, ConfluenceIO, ConfluenceResult, Direction, StreamReading } from './confluence/types';
+import type { ConfluenceBacktest, ConfluenceResult, StreamReading } from './confluence/types';
+import { CitedNarrative, CoherenceLine, ScoreHistoryChart, TrackRecord, dirColor } from './ConfluenceParts';
+import { useConfluence, useConfluenceHistory, useNarrative } from './confluenceData';
 import { haptic } from './haptics';
+import { useAppStore } from './store';
 import { C, Dot, Loading, Panel, Press, T, TextButton, num, s } from './ui';
 
-const io: ConfluenceIO = {
-  quotes: (symbols) => fetchSnapshotsCached(symbols),
-  daily: async (symbol) => (await fetchCandlesCached(symbol, '1y')).candles,
-  history: async (symbol) => (await fetchCandlesCached(symbol, '2y')).candles,
-  news: async (query, region) => (await fetchNewsCached(query, region, 15)).map((n) => ({ title: n.title, source: n.source, link: n.link, time: n.time })),
-  sector: async (symbol) => {
-    try {
-      return (await fetchSummaryCached(symbol)).profile?.sector;
-    } catch {
-      return undefined;
-    }
-  },
-};
-
-const dirColor = (d: Direction) => (d === 'bullish' ? C.up : d === 'bearish' ? C.down : C.faint);
 const signed = (n: number) => `${n > 0 ? '+' : ''}${Math.round(n)}`;
 
 function agreeLine(r: ConfluenceResult) {
@@ -109,26 +96,18 @@ function StreamRow({ st }: { st: StreamReading }) {
   );
 }
 
+const SectionTitle = ({ children }: { children: string }) => <Text style={{ color: C.text, fontSize: T.caption + 1, fontWeight: '700', marginBottom: 4 }}>{children}</Text>;
+
 export function ConfluencePanel({ symbol }: { symbol: string }) {
-  const [attempt, setAttempt] = useState(0);
-  // Results are keyed by what they were built for; a different key means this symbol/attempt is
-  // still loading (derived during render, so the effect never sets state synchronously).
-  const key = `${symbol}#${attempt}`;
-  const [loaded, setLoaded] = useState<{ key: string; status: 'done' | 'error'; result?: ConfluenceResult; error?: string } | null>(null);
-  const state: { status: 'loading' | 'done' | 'error'; result?: ConfluenceResult; error?: string } =
-    loaded && loaded.key === key ? loaded : { status: 'loading' };
+  const { server } = useAppStore();
+  const state = useConfluence(symbol);
+  const [wantHistory, setWantHistory] = useState(false);
+  const hist = useConfluenceHistory(symbol, wantHistory && state.status === 'done');
+  const [chartW, setChartW] = useState(0);
+  const aiAvailable = Boolean(server.cfg && server.health?.ok && server.health.ai);
+  const r = state.value;
+  const story = useNarrative(r, hist.value, aiAvailable);
 
-  useEffect(() => {
-    let live = true;
-    buildConfluence(symbol, io, { simulate: true, backtest: true })
-      .then((result) => live && setLoaded({ key, status: 'done', result }))
-      .catch((e: unknown) => live && setLoaded({ key, status: 'error', error: e instanceof Error ? e.message : String(e) }));
-    return () => {
-      live = false;
-    };
-  }, [symbol, key]);
-
-  const r = state.result;
   let range = '';
   if (r?.range) {
     try {
@@ -141,7 +120,7 @@ export function ConfluencePanel({ symbol }: { symbol: string }) {
 
   return (
     <Panel title="Confluence" right={<Text style={s.faint}>{r ? `${r.summary.of} of ${r.streams.length} readable` : 'five readings'}</Text>}>
-      {state.status === 'loading' ? (
+      {state.status === 'loading' || state.status === 'idle' ? (
         <Loading label="Reading five streams…" />
       ) : state.status === 'error' || !r ? (
         <View style={{ paddingVertical: 6 }}>
@@ -153,13 +132,13 @@ export function ConfluencePanel({ symbol }: { symbol: string }) {
               a11y="Try reading Confluence again"
               onPress={() => {
                 haptic.tap();
-                setAttempt((n) => n + 1);
+                state.reload();
               }}
             />
           </View>
         </View>
       ) : (
-        <>
+        <View onLayout={(e) => setChartW(Math.round(e.nativeEvent.layout.width))}>
           <View
             accessible
             accessibilityLabel={`Confluence score ${r.summary.score} out of 100. ${agreeLine(r)}. ${r.summary.headline}`}
@@ -170,6 +149,10 @@ export function ConfluencePanel({ symbol }: { symbol: string }) {
               <Text style={{ color: C.text, fontSize: T.body, fontWeight: '700' }}>{agreeLine(r)}</Text>
               <Text style={[s.faint, { marginTop: 2 }]}>Score out of 100 · 50 means no edge</Text>
             </View>
+          </View>
+
+          <View style={{ marginTop: 8 }}>
+            <CoherenceLine c={r.summary.coherence} />
           </View>
 
           <View style={[s.row, { gap: 4, marginTop: 10, marginBottom: 6 }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -195,15 +178,76 @@ export function ConfluencePanel({ symbol }: { symbol: string }) {
             </View>
           ))}
 
+          {story.narrative ? (
+            <View style={{ marginTop: 10 }}>
+              <SectionTitle>Summary</SectionTitle>
+              <CitedNarrative narrative={story.narrative} />
+              {story.aiError ? <Text style={{ color: C.down, fontSize: T.caption, marginTop: 2 }}>{story.aiError}</Text> : null}
+              {aiAvailable ? (
+                <View style={{ alignSelf: 'flex-start', marginLeft: -10 }}>
+                  {story.narrative.method === 'llm' ? (
+                    <TextButton icon="format-list-bulleted" label="Rules summary" a11y="Show the rules-based summary" onPress={story.showRules} />
+                  ) : (
+                    <TextButton
+                      icon="creation"
+                      label={story.aiStatus === 'loading' ? 'Writing cited summary…' : 'AI cited summary'}
+                      disabled={story.aiStatus === 'loading'}
+                      a11y="Write an AI summary that cites every fact it uses"
+                      onPress={() => {
+                        haptic.tap();
+                        void story.writeAi();
+                      }}
+                    />
+                  )}
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+
+          <View style={{ marginTop: 10 }}>
+            <SectionTitle>Score history</SectionTitle>
+            {!wantHistory ? (
+              <>
+                <Text style={[s.dim, { lineHeight: 18 }]}>The price-based score for each of the last 180 sessions, next to the price.</Text>
+                <View style={{ alignSelf: 'flex-start', marginLeft: -10 }}>
+                  <TextButton
+                    icon="chart-timeline-variant"
+                    label="Show 180 sessions"
+                    a11y="Load the Confluence score for the last 180 sessions"
+                    onPress={() => {
+                      haptic.tap();
+                      setWantHistory(true);
+                    }}
+                  />
+                </View>
+              </>
+            ) : hist.status === 'done' && hist.value ? (
+              <>
+                {chartW ? <ScoreHistoryChart history={hist.value} width={chartW} currency={r.currency} /> : null}
+                {hist.value.stabilitySentence ? <Text style={[s.dim, { lineHeight: 18, marginTop: 6 }]}>{hist.value.stabilitySentence}</Text> : null}
+                <Text style={[s.faint, { lineHeight: 16, marginTop: 4 }]}>{hist.value.note}</Text>
+              </>
+            ) : hist.status === 'error' ? (
+              <Text style={{ color: C.down, fontSize: T.caption }}>{hist.error}</Text>
+            ) : (
+              <Loading label="Replaying 180 sessions…" />
+            )}
+          </View>
+
           {range ? (
-            <View style={{ marginTop: 8 }}>
-              <Text style={{ color: C.text, fontSize: T.caption + 1, fontWeight: '700' }}>Simulated 30-day range</Text>
-              <Text style={[s.dim, { lineHeight: 18, marginTop: 2 }]}>{range}</Text>
+            <View style={{ marginTop: 10 }}>
+              <SectionTitle>Simulated 30-day range</SectionTitle>
+              <Text style={[s.dim, { lineHeight: 18 }]}>{range}</Text>
             </View>
           ) : null}
           {r.backtest ? <Text style={[s.dim, { lineHeight: 18, marginTop: 8 }]}>{backtestSentence(r.backtest)}</Text> : null}
+
+          <View style={{ marginTop: 10 }}>
+            <SectionTitle>Track record</SectionTitle>
+            <TrackRecord />
+          </View>
           <Text style={[s.faint, { marginTop: 10, lineHeight: 16 }]}>{r.disclaimer}</Text>
-        </>
+        </View>
       )}
     </Panel>
   );

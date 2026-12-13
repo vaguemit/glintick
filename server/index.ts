@@ -32,6 +32,7 @@ const { fetchCandles, fetchNews, fetchSnapshots, fetchSummary } = await import('
 const { evaluateAlert, alertNeedsCandles, describe } = await import('../src/alertsEngine.ts');
 const { AngelFeed, isIndianSymbol } = await import('./angel.ts');
 const { aiBriefing, aiEnabled } = await import('./briefing.ts');
+const { aiNarrative, parseFacts } = await import('./narrative.ts');
 type Alert = import('../src/alertsEngine.ts').Alert;
 type Snapshot = import('../src/api.ts').Snapshot;
 type Candle = import('../src/api.ts').Candle;
@@ -377,6 +378,23 @@ const server = http.createServer(async (req, res) => {
         news,
       });
       return send(res, 200, out);
+    }
+
+    if (url.pathname === '/narrative' && req.method === 'POST') {
+      // Cited Confluence summary: the app sends the numbered facts it shows; every sentence that
+      // comes back cites them and passes the number and no-advice checks (server/narrative.ts).
+      if (!aiEnabled()) return send(res, 501, { error: 'AI summaries are off: set GROQ_API_KEY on the server (free key at console.groq.com/keys)' });
+      if (limited(limits.briefing, who)) return;
+      const body = await readBody(req);
+      const symbol = typeof body.symbol === 'string' ? body.symbol.trim().slice(0, 30) : '';
+      const name = typeof body.name === 'string' ? body.name.trim().slice(0, 120) : symbol;
+      const facts = parseFacts(body.facts);
+      if (!symbol || !facts) return send(res, 400, { error: 'symbol and facts (up to 30 numbered facts) required' });
+      try {
+        return send(res, 200, await aiNarrative(symbol, name || symbol, facts));
+      } catch (e) {
+        return send(res, 502, { error: (e as Error).message });
+      }
     }
 
     send(res, 404, { error: 'not found' });

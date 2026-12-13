@@ -95,3 +95,16 @@ export function indiaSession(now = new Date()): 'Pre-open' | 'Open' | 'Closed' {
   if (mins >= 555 && mins < 930) return 'Open';
   return 'Closed';
 }
+
+/**
+ * A name or symbol typed at the command line -> a market symbol. A bare ticker prefers its NSE
+ * listing (INFY -> INFY.NS), then an exact match (AAPL); a name prefers the first NSE hit, then the
+ * first BSE hit, then whatever the search ranks first ("infosys" -> INFY.NS, "apple" -> AAPL).
+ */
+export function pickSearchHit(q: string, hits: { symbol: string }[]): string | null {
+  const t = q.trim().toUpperCase();
+  if (!t) return null;
+  if (/[.^=]/.test(t) || /-USD$/.test(t)) return t;
+  const exact = hits.find((h) => h.symbol === `${t}.NS`) ?? hits.find((h) => h.symbol === t);
+  return (exact ?? hits.find((h) => h.symbol.endsWith('.NS')) ?? hits.find((h) => h.symbol.endsWith('.BO')) ?? hits[0])?.symbol ?? null;
+}
