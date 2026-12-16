@@ -9,7 +9,7 @@ import { fmt, searchSymbols } from './api';
 import { rangeSentence } from './confluence/montecarlo';
 import { SCORECARD } from './confluence/scorecard';
 import type { ConfluenceResult, StreamReading } from './confluence/types';
-import { CitedNarrative, CoherenceLine, ResonanceLanes, ScoreHistoryChart, TrackRecord, dirColor } from './ConfluenceParts';
+import { CitedNarrative, CoherenceLine, ResonanceLanes, ScoreHistoryChart, TimeframeStrip, TrackRecord, dirColor } from './ConfluenceParts';
 import { useConfluence, useConfluenceHistory, useNarrative } from './confluenceData';
 import { pickSearchHit } from './market';
 import { useSectorRotation } from './rotationData';
@@ -193,6 +193,11 @@ export default function Terminal({ symbol, onSymbol, onExit }: { symbol: string;
       <View style={{ marginTop: 8 }}>
         <CoherenceLine c={r.summary.coherence} />
       </View>
+      {r.timeframes?.readings.length ? (
+        <View style={{ marginTop: 8 }}>
+          <TimeframeStrip tf={r.timeframes} compact />
+        </View>
+      ) : null}
       {hist.value?.stabilitySentence ? <Text style={[MONO, { color: C.dim, fontSize: T.label + 1, lineHeight: 16, marginTop: 6 }]}>{hist.value.stabilitySentence}</Text> : null}
       {r.regime ? <Text style={[MONO, { color: C.dim, fontSize: T.label + 1, lineHeight: 16, marginTop: 6 }]}>{`REGIME ${r.regime.label.toUpperCase()}: ${r.regime.description}`}</Text> : null}
     </Box>

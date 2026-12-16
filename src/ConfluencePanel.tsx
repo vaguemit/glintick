@@ -6,7 +6,7 @@ import React, { useState } from 'react';
 import { Linking, Text, View } from 'react-native';
 import { rangeSentence } from './confluence/montecarlo';
 import type { ConfluenceBacktest, ConfluenceResult, StreamReading } from './confluence/types';
-import { CitedNarrative, CoherenceLine, ResonanceLanes, ScoreHistoryChart, TrackRecord, dirColor } from './ConfluenceParts';
+import { CitedNarrative, CoherenceLine, ResonanceLanes, ScoreHistoryChart, TimeframeStrip, TrackRecord, dirColor } from './ConfluenceParts';
 import { useConfluence, useConfluenceHistory, useNarrative } from './confluenceData';
 import { haptic } from './haptics';
 import { useAppStore } from './store';
@@ -154,6 +154,11 @@ export function ConfluencePanel({ symbol }: { symbol: string }) {
           <View style={{ marginTop: 8 }}>
             <CoherenceLine c={r.summary.coherence} />
           </View>
+          {r.timeframes?.readings.length ? (
+            <View style={{ marginTop: 10 }}>
+              <TimeframeStrip tf={r.timeframes} />
+            </View>
+          ) : null}
 
           <View style={[s.row, { gap: 4, marginTop: 10, marginBottom: 6 }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             {r.streams.map((st) => (
