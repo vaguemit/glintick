@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Tabs, useRouter } from 'expo-router';
 import Detail from '../../Detail';
 import { LIST_PANE_WIDTH, PaneWidth, useIsWide, useOpenStock, useSplit } from '../../layout';
@@ -31,6 +31,7 @@ export default function TabsLayout() {
   const now = useIstClock();
   const { snapshots, alerts, toast, clearToast, isWatched, toggleInWatchlist, reloadAlerts } = useAppStore();
   const wide = useIsWide();
+  const narrow = useWindowDimensions().width < 400;
   const { selected, select } = useSplit();
   const [detailWidth, setDetailWidth] = useState(0);
 
@@ -103,7 +104,8 @@ export default function TabsLayout() {
             },
             tabBarActiveTintColor: C.amber,
             tabBarInactiveTintColor: C.dim,
-            tabBarLabelStyle: { fontSize: T.label, lineHeight: 14, fontWeight: '700' },
+            // Five labels must fit a 360-wide phone: a step smaller and tighter there.
+            tabBarLabelStyle: narrow ? { fontSize: T.label - 1, lineHeight: 13, fontWeight: '700', letterSpacing: -0.2 } : { fontSize: T.label, lineHeight: 14, fontWeight: '700' },
             tabBarBadgeStyle: { backgroundColor: C.amber, color: C.onAmber, fontFamily: FONT.monoBold, fontSize: 10 },
           }}
         >
