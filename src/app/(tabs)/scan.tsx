@@ -20,10 +20,11 @@ import { last, pulseScore, relVolume, rsi, trendCross } from '../../indicators';
 import { NIFTY50, label, ticker } from '../../market';
 import { useAppStore } from '../../store';
 import { ConfluenceScanView } from '../../ConfluenceScan';
+import { ModelScanView } from '../../ModelScan';
 import { haptic } from '../../haptics';
 import { Badge, C, Chip, Empty, EmptyState, Icon, Loading, Panel, Press, Seg, TextButton, num, s, tone } from '../../ui';
 
-type Mode = 'search' | 'screener' | 'confluence' | 'calendar';
+type Mode = 'search' | 'screener' | 'confluence' | 'model' | 'calendar';
 type Preset = 'all' | 'bull' | 'oversold' | 'vol' | 'high52' | 'golden' | 'value';
 
 type ScannedRow = {
@@ -66,7 +67,7 @@ export default function ScanRoute() {
     <View style={s.screen}>
       <View style={{ paddingHorizontal: 12, paddingTop: 10, paddingBottom: 4 }}>
         <Seg
-          options={[['search', 'Search'], ['screener', 'Screener'], ['confluence', 'Agree'], ['calendar', 'Calendar']] as const}
+          options={[['search', 'Search'], ['screener', 'Screener'], ['confluence', 'Agree'], ['model', 'Model'], ['calendar', 'Dates']] as const}
           value={mode}
           onChange={setMode}
         />
@@ -85,6 +86,7 @@ export default function ScanRoute() {
         />
       )}
       {mode === 'confluence' && <ConfluenceScanView onOpen={openStock} />}
+      {mode === 'model' && <ModelScanView onOpen={openStock} />}
       {mode === 'calendar' && (
         <CalendarView
           symbols={[...new Set([...portfolio.positions.map((p) => p.symbol), ...allWatchedSymbols, ...NIFTY50.slice(0, 15)])]}
