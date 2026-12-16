@@ -39,11 +39,11 @@ export function marketBrief(nifty: ConfluenceResult, rotation: SectorRotation[],
   const fScore = add({ kind: 'scorecard', text: scorecardShort() });
 
   say(move, fMove);
-  if (nifty.regime) say(`The market regime reads ${nifty.regime.label.replace(/-/g, ' ')}: ${nifty.regime.description[0].toLowerCase()}${nifty.regime.description.slice(1)}`, fRegime);
+  if (nifty.regime) say(`The market regime reads ${nifty.regime.label.replace(/-/g, ' ')}. ${nifty.regime.description}`, fRegime);
   if (nifty.timeframes?.readings.length) say(nifty.timeframes.sentence.replace(/^The /, 'For the Nifty 50, the '), fTf);
-  if (breadthStream?.available) say(`Breadth today: ${breadthStream.reason[0].toLowerCase()}${breadthStream.reason.slice(1)}`, fBreadth);
+  if (breadthStream?.available) say(`Breadth today: ${breadthStream.reason}`, fBreadth);
   if (breadth?.points.length) say(breadth.sentence, fBreadthHist);
-  if (globalStream?.available) say(`Overseas, the backdrop reads ${globalStream.direction}: ${globalStream.reason[0].toLowerCase()}${globalStream.reason.slice(1)}`, fGlobal);
+  if (globalStream?.available) say(`Overseas, the backdrop reads ${globalStream.direction}. ${globalStream.reason}`, fGlobal);
   if (leading.length || lagging.length)
     say(
       [
