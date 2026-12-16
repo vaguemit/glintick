@@ -1,13 +1,11 @@
 // Technicals → Learned model: where Glintick's trained model ranks this stock against the Nifty 50,
 // which features drove that, and the model's out-of-sample record in plain words beside it.
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Text, View } from 'react-native';
-import { fetchCandlesCached } from './cache';
-import { MODEL_RECORD, modelReading, modelRecordSentence, tiltWords, type ModelReading } from './model/reading';
+import { modelEligible, useModelReading } from './modelData';
+import { MODEL_RECORD, modelRecordSentence, tiltWords, type ModelReading } from './model/reading';
 import { TRAINED } from './model/trained';
 import { C, Loading, Panel, num, s } from './ui';
-
-const isIndian = (sym: string) => /\.(NS|BO)$/i.test(sym);
 
 export function TiltBar({ tilt, width }: { tilt: number; width: number }) {
   const w = Math.max(80, width);
@@ -38,19 +36,8 @@ export function ModelDrivers({ reading }: { reading: ModelReading }) {
 }
 
 export function ModelPanel({ symbol, width }: { symbol: string; width: number }) {
-  const [state, setState] = useState<{ key: string; value: ModelReading | null } | null>(null);
-  useEffect(() => {
-    if (!isIndian(symbol)) return;
-    let live = true;
-    Promise.all([fetchCandlesCached(symbol, '2y'), fetchCandlesCached('^NSEI', '2y')])
-      .then(([st, ix]) => live && setState({ key: symbol, value: modelReading(st.candles, ix.candles) ?? null }))
-      .catch(() => live && setState({ key: symbol, value: null }));
-    return () => {
-      live = false;
-    };
-  }, [symbol]);
-  if (!isIndian(symbol)) return null;
-  const r = state && state.key === symbol ? state.value : undefined;
+  const r = useModelReading(symbol);
+  if (!modelEligible(symbol)) return null;
   return (
     <Panel title="Learned model" right={<Text style={s.faint}>{`${TRAINED.horizon} days`}</Text>}>
       {r === undefined ? (
