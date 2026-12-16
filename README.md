@@ -32,6 +32,13 @@ Terminal-style mobile app (Expo / React Native + Expo Router) for NSE, BSE, NYSE
 - **Breadth over time** (Markets and Claude): the share of Nifty 50 stocks above their 50- and 200-day averages for a year, and the advance/decline line.
 - **Volatility cone** (Technicals and Claude): today's 10/20/60/120-day volatility against the stock's own two-year range.
 - **Moving together** (Portfolio and Claude): how closely your holdings' daily moves are correlated, and the most and least related pair.
+- **Learned model** (Technicals, Scan → Model, terminal and Claude): a ridge regression on 13 price and volume features, trained on EquityPandit's five years of daily prices and volume for the Nifty 50 (put on a split-adjusted basis) and Investing.com's Nifty 50. It ranks stocks by the 20-day return relative to the Nifty 50 average that it sees, and shows the features behind each reading. Tested walk-forward with a purge gap so every test prediction was made on data the model had not seen: over 715 test days its rank correlation with real returns was −0.008 (t −0.1), and 0.001 at 5 days and 0.014 at 60, so **it has no reliable edge**, and every reading says so. Retrain with `npm run model:train`.
+- **Seasonality** (Markets, Technicals and Claude): each calendar month's average return, share of years up and t-statistic (Investing.com's ten years for indices, Yahoo's full monthly history for stocks), or every month on a year-by-month grid. The sentence warns that with 12 months tested one or two will look strong by chance.
+- **Drawdowns** (Technicals and Claude): how far below its peak a stock is, an underwater chart, and its deepest falls with how many sessions each took to fall and to win back.
+- **Price behaviour** (Technicals and Claude): the current run of higher or lower closes and what followed past runs that long, how often it opens 1% away from the last close and fills the gap the same day, and the average move per weekday.
+- **Fear and what followed** (Markets and Claude): India VIX ranked against its past year, in fifths, with the Nifty's next 20 sessions after each. Since 2017 the swing rose from 10% to 20% a year from calmest to most fearful; average returns were mixed.
+- **Portfolio risk** (Portfolio): today's holdings replayed over a year: annual swing, beta to the Nifty 50 (or S&P 500 for US holdings), worst day, deepest fall and each holding's share of the swings.
+- **More triggers**: *Days in a row* (+ up, − down) and *From 1-year peak* (%).
 - **Accounts & cloud sync** (optional): sign in with an emailed 6-digit code (no password) and your watchlists, portfolio, triggers and currency setting are backed up and kept in step across phones and tablets. New phone? “Sign in to restore” on the first screen brings everything back. Account icon at the top right.
 - **Sector rotation** (Markets, terminal and Claude): every NSE sector's relative strength against the Nifty 50 as a map, trend (vs its 50-day average) against momentum (10-session change), with 10-week tails, sorted into leading, weakening, lagging and improving. Index history comes from Investing.com through the Glintick server. A description of the past few weeks, not a forecast.
 
@@ -91,6 +98,11 @@ The importer (`server/history-sources.ts`) is polite: one request every 2 second
 | `glintick_volatility` | Volatility cone: today's volatility per window against the stock's own two-year range |
 | `glintick_correlation` | How closely 2–12 stocks' daily moves are correlated |
 | `glintick_data_check` | An NSE stock's recent closes from Yahoo checked against EquityPandit |
+| `glintick_model` | The learned model's reading for one stock, or the Nifty 50 ranked, always with its out-of-sample record |
+| `glintick_seasonality` | Average return, share up and t-statistic for each calendar month |
+| `glintick_drawdowns` | Distance from the peak and the deepest falls with their recovery times |
+| `glintick_price_behaviour` | Streaks, opening gaps and weekday averages |
+| `glintick_vix_regime` | The Nifty's next 20 sessions after each fifth of India VIX |
 | `glintick_stock_report` | Why it's moving, trend, RSI/MACD, ATR, volume, range, returns, support/resistance, valuation, analysts, results date, signal score, notes, headlines |
 | `glintick_price_history` | Daily/weekly OHLCV candles |
 | `glintick_screen` | Screen the Nifty 50 (or your list) by RSI, volume spike, distance from 52-week high, trend, score |
