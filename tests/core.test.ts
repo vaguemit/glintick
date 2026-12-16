@@ -178,3 +178,23 @@ test('cache: TTL deduplication and persistent storage hydration', async () => {
   assert.equal(calls, 1);
   bindCacheStorage(null);
 });
+
+test('storage keys keep their saved names (renaming would strand data on installed phones)', async () => {
+  const { KEYS } = await import('../src/storageKeys.ts');
+  assert.deepEqual(
+    { ...KEYS },
+    {
+      watchlistLegacy: 'sp.watchlist',
+      watchlists: 'sp.watchlists.v2',
+      alerts: 'sp.alerts',
+      portfolio: 'sp.portfolio.v1',
+      onboarded: 'sp.onboarded',
+      displayCurrency: 'sp.displayCurrency',
+      server: 'sp.server',
+      deviceId: 'sp.deviceId',
+      cloudMeta: 'sp.cloud.meta',
+      widget: 'sp.widget',
+      cachePrefix: 'sp.cache.',
+    },
+  );
+});
