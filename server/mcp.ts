@@ -34,6 +34,7 @@ const { breadthHistory } = await import('../src/breadthHistory.ts');
 const { INVESTING_IDS, equityPanditHistory, investingHistory } = await import('./history-sources.ts');
 const { compareCloses } = await import('../src/dataCheck.ts');
 const { volCone } = await import('../src/volCone.ts');
+const { correlationMatrix } = await import('../src/correlation.ts');
 type ConfluenceHistory = import('../src/confluence/history.ts').ConfluenceHistory;
 
 const SERVER_URL = (process.env.GLINTICK_SERVER_URL ?? '').trim().replace(/\/+$/, '');
@@ -524,6 +525,33 @@ Use for "is INFY unusually volatile?", "how calm is the market?", or before sizi
           '|---|---|---|---|---|---|---|',
           ...cone.rows.map((r) => `| ${r.window} days | ${r.now}% | ${r.percentile}th | ${r.min}% | ${r.p25}–${r.p75}% | ${r.median}% | ${r.max}% |`),
           '\nAnnualised realised volatility of daily closes.',
+        ].join('\n'),
+      );
+    },
+  );
+
+  server.registerTool(
+    'glintick_correlation',
+    {
+      title: 'Correlation of stocks',
+      description: `How closely 2 to 12 stocks have moved together: the correlation of their daily returns over the last 120 shared sessions (−1 opposite, 0 unrelated, 1 in lockstep), the average across pairs, and the most and least related pairs.
+Use for "how diversified are TCS, INFY and HDFCBANK?", "does gold move against the Nifty?". Past correlation can change. ${NOT_ADVICE}`,
+      inputSchema: z.strictObject({ symbols: z.array(SYMBOL).min(2).max(12), sessions: z.number().int().min(30).max(240).default(120), response_format: FORMAT }),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    async ({ symbols, sessions, response_format }) => {
+      const list = [...new Set(symbols.map(norm))];
+      const series = Object.fromEntries(await Promise.all(list.map(async (sym) => [sym, await daily(sym).catch(() => [] as Candle[])] as const)));
+      const m = correlationMatrix(series, { sessions });
+      if (m.average == null) throw new Error('Need at least two of those symbols with enough shared daily history.');
+      return reply(response_format, m as unknown as Record<string, unknown>, () =>
+        [
+          `## Correlation of daily returns (${m.sessions} sessions)`,
+          `\n${m.sentence}`,
+          `\n| | ${m.symbols.join(' | ')} |`,
+          `|---|${m.symbols.map(() => '---').join('|')}|`,
+          ...m.symbols.map((row, i) => `| ${row} | ${m.matrix[i].map((v) => v.toFixed(2)).join(' | ')} |`),
+          `\n_Past correlation can change. ${NOT_ADVICE}_`,
         ].join('\n'),
       );
     },
