@@ -40,6 +40,9 @@ const { MODEL_RECORD, modelReading, modelRecordSentence, tiltWords } = await imp
 const { rankByModel } = await import('../src/model/rank.ts');
 const { seasonality } = await import('../src/seasonality.ts');
 const { drawdowns } = await import('../src/drawdown.ts');
+const { gapStats } = await import('../src/gaps.ts');
+const { streaks } = await import('../src/streaks.ts');
+const { weekdayReturns } = await import('../src/weekday.ts');
 const { TRAINED } = await import('../src/model/trained.ts');
 type ConfluenceHistory = import('../src/confluence/history.ts').ConfluenceHistory;
 
@@ -1099,6 +1102,33 @@ Use for "how bad did HDFCBANK's worst fall get?", "how long did the Nifty take t
           d.worst.length ? '\n| peak | trough | recovered | fall | down | back |\n|---|---|---|---|---|---|' : '',
           ...d.worst.map((e) => `| ${e.peakDate} | ${e.troughDate} | ${e.recoveryDate ?? 'not yet'} | ${e.depthPct.toFixed(1)}% | ${e.fallDays} | ${e.recoverDays ?? '—'} |`),
           `\nCloses only; dividends not added back. ${NOT_ADVICE}`,
+        ].filter(Boolean).join('\n'),
+      );
+    },
+  );
+
+  server.registerTool(
+    'glintick_price_behaviour',
+    {
+      title: 'Price behaviour: streaks, opening gaps, weekdays',
+      description: `How a stock or index has behaved session by session over two years: the current run of higher or lower closes and what followed past runs that long, how often it opened 1% or more away from the last close and how often the gap filled the same day, and the average move on each weekday.
+Use for "has INFY fallen five days in a row before?", "does RELIANCE usually fill its gaps?", "are Mondays weak for the Nifty?". Each part says when the sample is too small or the pattern within chance. ${NOT_ADVICE}`,
+      inputSchema: z.strictObject({ symbol: SYMBOL, response_format: FORMAT }),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    async ({ symbol, response_format }) => {
+      const sym = norm(symbol);
+      const candles = (await indexHistory(sym, 2)) ?? (await timeout(fetchCandles(sym, '2y'), 20_000, `Fetching ${sym}`)).candles;
+      if (!candles.length) throw unknownSymbol(sym);
+      const st = streaks(candles), gp = gapStats(candles), wd = weekdayReturns(candles);
+      if (!st && !gp && !wd) throw new Error(`${sym} has too little daily history.`);
+      return reply(response_format, { symbol: sym, streaks: st, gaps: gp, weekdays: wd }, () =>
+        [
+          `## Price behaviour: ${sym} (2 years)`,
+          st ? `\n**Streaks.** ${st.sentence}` : '',
+          gp ? `\n**Opening gaps.** ${gp.sentence}` : '',
+          wd ? `\n**Day of the week.** ${wd.sentence}\n\n| day | sessions | average | up | t |\n|---|---|---|---|---|\n${wd.rows.map((r) => `| ${r.day} | ${r.sessions} | ${pctS(r.avgPct)} | ${Math.round(r.upShare * 100)}% | ${Number.isFinite(r.t) ? r.t.toFixed(1) : '—'} |`).join('\n')}` : '',
+          `\n${NOT_ADVICE}`,
         ].filter(Boolean).join('\n'),
       );
     },
