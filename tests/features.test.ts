@@ -63,3 +63,23 @@ test('briefing prompt carries the move, facts and headlines but not the news fac
   assert.match(p, /Nifty 50/);
   assert.equal(p.split('Reliance shares fall after results').length - 1, 1);
 });
+
+test('triggers: Confluence trend reading and volatility percentile', async () => {
+  const { resolveMetric, alertNeedsCandles, evaluateAlert, fieldLabel } = await import('../src/alertsEngine.ts');
+  const candles = Array.from({ length: 260 }, (_, i) => {
+    const c = 100 * 1.003 ** i * (1 + 0.004 * Math.sin(i));
+    return { t: 1_700_000_000 + i * 86_400, o: c, h: c * 1.01, l: c * 0.99, c, v: 1000 };
+  });
+  const last = candles[candles.length - 1].c;
+  const snapshot = { symbol: 'X.NS', name: 'X', exchange: 'NSE', currency: 'INR', type: 'EQUITY', price: last, change: 0, changePct: 0.3, marketState: 'CLOSED', time: Date.now() };
+  const trend = resolveMetric('trendScore', { snapshot, candles })!;
+  assert.ok(trend >= 15 && trend <= 100, `a steady climb reads bullish (${trend})`);
+  const vol = resolveMetric('vol20Pct', { snapshot, candles })!;
+  assert.ok(vol >= 0 && vol <= 100);
+  assert.equal(resolveMetric('trendScore', { snapshot }), undefined, 'no candles, no reading');
+  assert.equal(fieldLabel('trendScore'), 'Trend reading (−100…100)');
+
+  const alert = { id: 'a', symbol: 'X.NS', field: 'trendScore', op: 'above', value: 15, active: true, createdAt: 0 } as Parameters<typeof alertNeedsCandles>[0];
+  assert.equal(alertNeedsCandles(alert), true);
+  assert.equal(evaluateAlert(alert, { snapshot, candles }).fired, true);
+});
