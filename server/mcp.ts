@@ -31,7 +31,8 @@ const { scorecardSentence } = await import('../src/confluence/scorecard.ts');
 const { sectorRotation, rotationSentence } = await import('../src/rotation.ts');
 const { scanConfluence } = await import('../src/confluence/scan.ts');
 const { breadthHistory } = await import('../src/breadthHistory.ts');
-const { INVESTING_IDS, investingHistory } = await import('./history-sources.ts');
+const { INVESTING_IDS, equityPanditHistory, investingHistory } = await import('./history-sources.ts');
+const { compareCloses } = await import('../src/dataCheck.ts');
 type ConfluenceHistory = import('../src/confluence/history.ts').ConfluenceHistory;
 
 const SERVER_URL = (process.env.GLINTICK_SERVER_URL ?? '').trim().replace(/\/+$/, '');
@@ -496,6 +497,35 @@ Use for "is the rally broad?", "how many Nifty stocks are above their 200-day av
           ...rows.map((p) => `| ${p.date} | ${pc(p.above50)} | ${pc(p.above200)} | ${p.advancing} | ${p.declining} | ${p.adLine} |`),
           `\n_${NOT_ADVICE}_`,
         ].join('\n'),
+      );
+    },
+  );
+
+  server.registerTool(
+    'glintick_data_check',
+    {
+      title: 'Price data check',
+      description: `Checks an NSE stock's recent daily closes from Yahoo (the source Glintick shows) against EquityPandit's, date by date, and says whether they match, differ by a steady factor (usually a corporate-action adjustment), or differ on particular days (a data error in one of them).
+Use before relying on a recent price move, or when a move looks wrong. NSE stocks only (symbols ending .NS).`,
+      inputSchema: z.strictObject({
+        symbol: z.string().regex(/^[A-Za-z0-9&-]{1,20}\.NS$/i, 'An NSE symbol such as TCS.NS').describe('NSE stock, e.g. TCS.NS'),
+        days: z.number().int().min(5).max(120).default(20).describe('How many recent sessions to compare'),
+        response_format: FORMAT,
+      }),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    async ({ symbol, days, response_format }) => {
+      const sym = norm(symbol);
+      const [yahoo, ref] = await Promise.all([timeout(fetchCandles(sym, '1y'), 20_000, `Fetching ${sym}`).then((r) => r.candles), timeout(equityPanditHistory(sym), 60_000, 'EquityPandit')]);
+      if (!ref.length) throw new Error(`EquityPandit has no history page for ${sym}.`);
+      const c = compareCloses(yahoo, ref, { days });
+      return reply(response_format, { symbol: sym, primary: 'Yahoo', reference: 'EquityPandit', ...c }, () =>
+        [
+          `## Price check: ${sym}`,
+          `\n**${c.verdict}**: ${c.sentence}`,
+          c.differing.length ? `\n| date | Yahoo | EquityPandit | difference |\n|---|---|---|---|\n${c.differing.map((d) => `| ${d.date} | ${n2(d.primary)} | ${n2(d.reference)} | ${d.pct > 0 ? '+' : ''}${d.pct}% |`).join('\n')}` : '',
+          '\nEquityPandit data is used with permission.',
+        ].filter(Boolean).join('\n'),
       );
     },
   );
