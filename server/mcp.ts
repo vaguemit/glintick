@@ -181,11 +181,22 @@ function historyMarkdown(h: ConfluenceHistory): string {
 }
 
 /** Data access for the Confluence tools: Yahoo prices, Google News, Groq headline scoring when keyed. */
+/** NSE index history from Investing.com (used with permission) when it has the index, else null. */
+async function indexHistory(sym: string, years: number): Promise<Candle[] | null> {
+  if (!INVESTING_IDS[sym]) return null;
+  try {
+    const c = await timeout(investingHistory(sym, years), 60_000, `Fetching ${sym} history`);
+    return c.length > 60 ? c : null;
+  } catch {
+    return null;
+  }
+}
+
 function confluenceIO(): ConfluenceIO {
   return {
     quotes,
-    daily,
-    history: async (sym) => (await timeout(fetchCandles(sym, '2y'), 20_000, `Fetching ${sym} history`)).candles,
+    daily: async (sym) => (await indexHistory(sym, 1)) ?? daily(sym),
+    history: async (sym) => (await indexHistory(sym, 2)) ?? (await timeout(fetchCandles(sym, '2y'), 20_000, `Fetching ${sym} history`)).candles,
     news: async (query, region) =>
       (await timeout(fetchNews(query, region, 15), 15_000, 'News')).map((x) => ({ title: x.title, source: x.source, link: x.link, time: x.time })),
     sector: async (sym) => {
@@ -425,17 +436,7 @@ Use for "which sectors are leading?", "is IT gaining on the market?", "where is 
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
     async ({ response_format }) => {
-      const hist = async (sym: string): Promise<Candle[]> => {
-        if (INVESTING_IDS[sym]) {
-          try {
-            const c = await timeout(investingHistory(sym, 1), 60_000, `Fetching ${sym} history`);
-            if (c.length > 60) return c;
-          } catch {
-            /* fall back to Yahoo */
-          }
-        }
-        return daily(sym).catch(() => []);
-      };
+      const hist = async (sym: string): Promise<Candle[]> => (await indexHistory(sym, 1)) ?? daily(sym).catch(() => []);
       const bench = await hist('^NSEI');
       if (!bench.length) throw new Error('Could not load the Nifty 50 history right now. Try again in a moment.');
       const rows: import('../src/rotation.ts').SectorRotation[] = [];
