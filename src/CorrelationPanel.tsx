@@ -61,7 +61,7 @@ export function CorrelationPanel({ symbols, width }: { symbols: string[]; width:
   if (list.length < 2) return null;
   const m = state && state.key === key ? state.m : undefined;
   return (
-    <Panel title="How your holdings move together" right={<Text style={s.faint}>120 sessions</Text>}>
+    <Panel title="Moving together" right={<Text style={s.faint}>120 sessions</Text>}>
       {m === undefined ? (
         <Loading label="Comparing daily moves…" />
       ) : !m || m.average == null ? (
