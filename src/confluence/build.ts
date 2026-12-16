@@ -161,7 +161,8 @@ export async function buildConfluence(symbol: string, io: ConfluenceIO, opts?: {
     breadthStream({
       breadth,
       sector,
-      stockChangePct: finite(snap.changePct) ? snap.changePct : undefined,
+      // The benchmark against itself says nothing, so an index reading skips the relative part.
+      stockChangePct: sym !== bench && finite(snap.changePct) ? snap.changePct : undefined,
       indexChangePct: benchQuote && finite(benchQuote.changePct) ? benchQuote.changePct : undefined,
       indexLabel,
     }),

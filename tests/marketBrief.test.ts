@@ -49,3 +49,9 @@ test('market brief: works without rotation or breadth history', async () => {
   assert.ok(b.sentences.length >= 2);
   assert.ok(!b.facts.some((f) => f.text.startsWith('Sector rotation')));
 });
+
+test('market brief: the index is not compared with itself', async () => {
+  const r = await nifty();
+  const breadth = r.streams.find((s) => s.key === 'breadth')!;
+  assert.doesNotMatch(breadth.reason, /moved in line with|did .* than the Nifty 50/);
+});
