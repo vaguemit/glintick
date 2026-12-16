@@ -8,6 +8,7 @@ import { rangeSentence } from './confluence/montecarlo';
 import type { ConfluenceBacktest, ConfluenceResult, StreamReading } from './confluence/types';
 import { CitedNarrative, CoherenceLine, ResonanceLanes, ScoreHistoryChart, TimeframeStrip, TrackRecord, dirColor } from './ConfluenceParts';
 import { useConfluence, useConfluenceHistory, useNarrative } from './confluenceData';
+import { DataCheckLine } from './DataCheckLine';
 import { haptic } from './haptics';
 import { useAppStore } from './store';
 import { C, Dot, Loading, Panel, Press, T, TextButton, num, s } from './ui';
@@ -257,6 +258,7 @@ export function ConfluencePanel({ symbol }: { symbol: string }) {
             <SectionTitle>Track record</SectionTitle>
             <TrackRecord />
           </View>
+          <DataCheckLine symbol={r.symbol} />
           <Text style={[s.faint, { marginTop: 10, lineHeight: 16 }]}>{r.disclaimer}</Text>
         </View>
       )}

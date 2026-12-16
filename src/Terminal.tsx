@@ -14,6 +14,7 @@ import { useConfluence, useConfluenceHistory, useNarrative } from './confluenceD
 import { pickSearchHit } from './market';
 import { useSectorRotation } from './rotationData';
 import { RotationList, RotationMap } from './SectorRotation';
+import { DataCheckLine } from './DataCheckLine';
 import { useAppStore } from './store';
 import { C, FONT, IconButton, T, num, s } from './ui';
 
@@ -178,6 +179,7 @@ export default function Terminal({ symbol, onSymbol, onExit }: { symbol: string;
         <Text style={[num, { color: C.text, fontSize: 26 }]}>{`${cur(r.currency)}${fmt(r.price)}`}</Text>
         <Text style={[num, { color: r.changePct >= 0 ? C.up : C.down, fontSize: T.body, marginBottom: 3 }]}>{`${r.changePct >= 0 ? '+' : ''}${r.changePct.toFixed(2)}%`}</Text>
       </View>
+      <DataCheckLine symbol={r.symbol} mono />
     </Box>
   ) : null;
 
