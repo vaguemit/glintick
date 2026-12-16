@@ -29,7 +29,7 @@ async function call(name: string, args: Record<string, unknown>, show = 600) {
 
 const { tools } = await client.listTools();
 console.log('tools:', tools.map((t) => t.name).join(', '));
-assert.equal(tools.length, 24);
+assert.equal(tools.length, 25);
 for (const t of tools) assert.ok(t.description && t.annotations, `${t.name} needs a description and annotations`);
 
 let r = await call('glintick_search_symbols', { query: 'HDFC Bank', limit: 3 });
@@ -67,6 +67,9 @@ assert.ok(!r.isError && /Seasonality: \^NSEI/.test(text(r)) && /Investing\.com/.
 
 r = await call('glintick_drawdowns', { symbol: '^NSEI', years: 10 }, 900);
 assert.ok(!r.isError && /Drawdowns: \^NSEI/.test(text(r)) && /\| peak \| trough/.test(text(r)), 'drawdowns should list the Nifty\'s worst falls');
+
+r = await call('glintick_price_behaviour', { symbol: 'RELIANCE.NS' }, 900);
+assert.ok(!r.isError && /Streaks\./.test(text(r)) && /Opening gaps\./.test(text(r)) && /\| Mon \|/.test(text(r)), 'price behaviour should report all three parts');
 
 r = await call('glintick_breadth_history', { sessions: 40 }, 1200);
 assert.ok(!r.isError && /above 50-day/.test(text(r)) && /members are above/.test(text(r)), 'breadth history should report the shares');
