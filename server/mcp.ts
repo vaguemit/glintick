@@ -44,6 +44,7 @@ const { gapStats } = await import('../src/gaps.ts');
 const { streaks } = await import('../src/streaks.ts');
 const { weekdayReturns } = await import('../src/weekday.ts');
 const { vixRegime } = await import('../src/vixRegime.ts');
+const { returnDistribution } = await import('../src/distribution.ts');
 const { TRAINED } = await import('../src/model/trained.ts');
 type ConfluenceHistory = import('../src/confluence/history.ts').ConfluenceHistory;
 
@@ -1157,6 +1158,38 @@ Use for "is the market fearful right now and what has that meant?", "does high V
           '|---|---|---|---|---|---|',
           ...r.buckets.map((b, i) => `| ${b.label}${r.current?.bucket === i ? ' (now)' : ''} | ${b.days} | ${pctS(b.avgFwdPct)} | ${Math.round(b.upShare * 100)}% | ${b.fwdVolPct.toFixed(0)}% | ${Number.isFinite(b.t) ? b.t.toFixed(1) : '—'} |`),
           `\nt-statistics use every ${horizon}th day so overlapping windows are not counted twice. ${NOT_ADVICE}`,
+        ].join('\n'),
+      );
+    },
+  );
+
+  server.registerTool(
+    'glintick_return_distribution',
+    {
+      title: 'Daily return distribution and fat tails',
+      description: `How a stock's or index's daily moves are spread over two years: the typical move, skew, excess kurtosis ("fat tails"), how often it moved beyond 2 and 3 standard deviations against what a bell curve predicts, and its five worst and best days.
+Use for "how often does SBIN have a really big day?", "is a 4% move unusual for TCS?". ${NOT_ADVICE}`,
+      inputSchema: z.strictObject({ symbol: SYMBOL, response_format: FORMAT }),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    async ({ symbol, response_format }) => {
+      const sym = norm(symbol);
+      const candles = (await indexHistory(sym, 2)) ?? (await timeout(fetchCandles(sym, '2y'), 20_000, `Fetching ${sym}`)).candles;
+      const d = returnDistribution(candles);
+      if (!d) throw candles.length ? new Error(`${sym} has too little daily history.`) : unknownSymbol(sym);
+      const p = (x: number) => `${(x * 100).toFixed(2)}%`;
+      return reply(response_format, { symbol: sym, ...d, bins: undefined }, () =>
+        [
+          `## Daily moves: ${sym} (${d.days} sessions)`,
+          `\n${d.sentence}`,
+          '\n| | real | bell curve |',
+          '|---|---|---|',
+          `| days beyond 2σ | ${p(d.beyond2sd.share)} | ${p(d.beyond2sd.normal)} |`,
+          `| days beyond 3σ | ${p(d.beyond3sd.share)} | ${p(d.beyond3sd.normal)} |`,
+          `\nTypical move ±${d.sdPct.toFixed(2)}% · skew ${d.skew.toFixed(2)} · excess kurtosis ${d.kurtosis.toFixed(1)} (0 for a bell curve).`,
+          `Worst: ${d.worst.map((w) => `${w.date} ${w.pct.toFixed(1)}%`).join(', ')}.`,
+          `Best: ${d.best.map((w) => `${w.date} +${w.pct.toFixed(1)}%`).join(', ')}.`,
+          `\n${NOT_ADVICE}`,
         ].join('\n'),
       );
     },
