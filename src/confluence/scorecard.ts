@@ -1,27 +1,28 @@
 // The Confluence score's track record, from `npm run confluence:eval` (server/confluence-eval.ts):
 // the score replayed every 5 trading days over 10 years of today's Nifty 50 members, no lookahead,
 // compared with what each stock did over the next 20 trading days. Re-run the script and update
-// these numbers when the scoring rules change.
+// these numbers when the scoring rules or the data change. Last run: 16 Dec 2026.
 
 export const SCORECARD = {
   universe: "today's Nifty 50 members",
-  from: '2017-12-14',
-  to: '2026-11-05',
-  readings: 21_122,
-  dates: 439,
+  from: '2017-12-19',
+  to: '2026-11-06',
+  readings: 21_078,
+  dates: 438,
   horizonDays: 20,
   /** Average per-date rank correlation between score and next-20-day return vs the other stocks. */
-  rankCorrelation: -0.019,
+  rankCorrelation: -0.028,
   rankCorrelationT: -1.3,
   /** Top fifth of scores minus bottom fifth, average 20-day return in percentage points. */
-  topMinusBottomPct: -0.32,
+  topMinusBottomPct: -0.53,
   /** Share of dates on which the top fifth beat the bottom fifth. */
   topWinsPct: 48,
   /** Rank correlation between the average score across stocks and the next-20-day market move. */
-  marketTimingCorrelation: -0.118,
+  marketTimingCorrelation: 0.006,
   streamsTested: 'trend, market regime, breadth & sector and global backdrop',
   notTested: 'News sentiment could not be tested: past headlines are not archived.',
   biases: "Survivorship (today's index members only) and price returns without dividends.",
+  sources: 'Stock prices from Yahoo Finance (adjusted for splits and demergers), checked against EquityPandit and repaired on 60 bad days; index levels and India VIX from Investing.com.',
   command: 'npm run confluence:eval',
 } as const;
 

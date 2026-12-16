@@ -259,7 +259,7 @@ test('narrative: number backing and action words', () => {
 test('scorecard: states plainly that the score did not predict returns', () => {
   const t = scorecardSentence();
   assert.match(t, /did not lead to better 20-day returns/);
-  assert.match(t, /21,122 readings/);
+  assert.match(t, /21,078 readings/);
   assert.match(t, /not a forecast/);
   assert.ok(SCORECARD.rankCorrelation < 0.02 && SCORECARD.topMinusBottomPct < 0.1, 'update the wording if a new run finds an edge');
 });
