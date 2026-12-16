@@ -28,6 +28,8 @@ const { rangeSentence } = await import('../src/confluence/montecarlo.ts');
 const { loadConfluenceHistory } = await import('../src/confluence/history.ts');
 const { ruleNarrative } = await import('../src/confluence/narrative.ts');
 const { scorecardSentence } = await import('../src/confluence/scorecard.ts');
+const { sectorRotation, rotationSentence } = await import('../src/rotation.ts');
+const { INVESTING_IDS, investingHistory } = await import('./history-sources.ts');
 type ConfluenceHistory = import('../src/confluence/history.ts').ConfluenceHistory;
 
 const SERVER_URL = (process.env.GLINTICK_SERVER_URL ?? '').trim().replace(/\/+$/, '');
@@ -404,6 +406,50 @@ Use for "is everything lining up for Infosys?", "do the signals agree on TCS?", 
       const narrative = ruleNarrative(r, hist);
       const data = { ...r, ...(hist ? { history: hist } : {}), narrative, trackRecord: scorecardSentence() };
       return reply(response_format, data as unknown as Record<string, unknown>, () => confluenceMarkdown(r, hist));
+    },
+  );
+
+  server.registerTool(
+    'glintick_sector_rotation',
+    {
+      title: 'Sector rotation',
+      description: `Where each NSE sector index stands against the Nifty 50: relative strength vs its 50-day average (trend) and its change over 10 sessions (momentum), sorted into leading (both up), weakening (trend up, momentum down), lagging (both down) and improving (trend down, momentum up), with each sector's and the Nifty's 20-session return.
+Use for "which sectors are leading?", "is IT gaining on the market?", "where is money rotating?". Index history comes from Investing.com (used with permission). It describes the past few weeks, not a forecast. ${NOT_ADVICE}`,
+      inputSchema: z.strictObject({ response_format: FORMAT }),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    async ({ response_format }) => {
+      const hist = async (sym: string): Promise<Candle[]> => {
+        if (INVESTING_IDS[sym]) {
+          try {
+            const c = await timeout(investingHistory(sym, 1), 60_000, `Fetching ${sym} history`);
+            if (c.length > 60) return c;
+          } catch {
+            /* fall back to Yahoo */
+          }
+        }
+        return daily(sym).catch(() => []);
+      };
+      const bench = await hist('^NSEI');
+      if (!bench.length) throw new Error('Could not load the Nifty 50 history right now. Try again in a moment.');
+      const rows: import('../src/rotation.ts').SectorRotation[] = [];
+      for (const s of INDIA_SECTORS) {
+        const r = sectorRotation(s.symbol, s.label, await hist(s.symbol), bench);
+        if (r) rows.push(r);
+      }
+      rows.sort((a, b) => b.trend + b.momentum - (a.trend + a.momentum));
+      const sg = (x: number) => `${x >= 0 ? '+' : ''}${x.toFixed(1)}`;
+      return reply(response_format, { benchmark: 'Nifty 50', sectors: rows }, () =>
+        [
+          `## Sector rotation vs the Nifty 50 (as of ${rows[0]?.asOf ?? '—'})`,
+          '\n| sector | quadrant | trend % | momentum % | 20-session return | Nifty 20-session |',
+          '|---|---|---|---|---|---|',
+          ...rows.map((r) => `| ${r.label} | ${r.quadrant} | ${sg(r.trend)} | ${sg(r.momentum)} | ${sg(r.return20)}% | ${sg(r.benchReturn20)}% |`),
+          `\n${rows.map((r) => `- ${rotationSentence(r, 'Nifty 50')}`).join('\n')}`,
+          '\nTrend: relative strength vs its 50-day average. Momentum: its change over 10 sessions. Index history from Investing.com, used with permission.',
+          `\n_A description of the past few weeks, not a forecast. ${NOT_ADVICE}_`,
+        ].join('\n'),
+      );
     },
   );
 
