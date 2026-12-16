@@ -6,7 +6,7 @@ import Svg, { Line, Path, Rect } from 'react-native-svg';
 import type { ConfluenceHistory } from './confluence/history';
 import { RESEARCH_CREDIT } from './credits';
 import type { Narrative } from './confluence/narrative';
-import { SCORECARD, scorecardSentence } from './confluence/scorecard';
+import { SCORECARD, rangeScorecardSentence, scorecardSentence } from './confluence/scorecard';
 import type { TimeframeAlignment } from './confluence/timeframes';
 import type { Coherence, Direction } from './confluence/types';
 import { haptic } from './haptics';
@@ -166,6 +166,7 @@ export function TrackRecord({ mono }: { mono?: boolean }) {
       <Text style={[s.faint, { marginTop: 4, lineHeight: 16 }]}>
         {`Streams tested: ${SCORECARD.streamsTested}. ${SCORECARD.notTested} Known biases: ${SCORECARD.biases}`}
       </Text>
+      <Text style={[{ color: C.text, fontSize: T.caption + 1, lineHeight: 19, marginTop: 6 }, mono ? { fontFamily: num.fontFamily } : null]}>{rangeScorecardSentence()}</Text>
       <Text style={[s.faint, { marginTop: 4, lineHeight: 16 }]}>{RESEARCH_CREDIT}</Text>
     </View>
   );
