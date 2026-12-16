@@ -33,7 +33,8 @@ const { evaluateAlert, alertNeedsCandles, describe } = await import('../src/aler
 const { AngelFeed, isIndianSymbol } = await import('./angel.ts');
 const { aiBriefing, aiEnabled } = await import('./briefing.ts');
 const { aiNarrative, parseFacts } = await import('./narrative.ts');
-const { INVESTING_IDS, investingHistory } = await import('./history-sources.ts');
+const { INVESTING_IDS, equityPanditHistory, investingHistory } = await import('./history-sources.ts');
+const { compareCloses } = await import('../src/dataCheck.ts');
 type Alert = import('../src/alertsEngine.ts').Alert;
 type Snapshot = import('../src/api.ts').Snapshot;
 type Candle = import('../src/api.ts').Candle;
@@ -277,6 +278,7 @@ const server = http.createServer(async (req, res) => {
         live: angel ? { provider: 'angel-one', error: angel.lastError || null } : null,
         ai: aiEnabled(),
         indexHistory: true,
+        dataCheck: true,
         devices: st.devices,
         alerts: st.activeAlerts,
         intervalMs: hub?.connected ? STREAM_TICK_MS : TICK_MS,
@@ -352,6 +354,21 @@ const server = http.createServer(async (req, res) => {
       try {
         const candles = await investingHistory(symbol, years);
         return send(res, 200, { symbol, source: 'Investing.com', candles });
+      } catch (e) {
+        return send(res, 502, { error: (e as Error).message });
+      }
+    }
+
+    // Cross-source price check for an NSE stock: Yahoo's recent closes vs EquityPandit's (used
+    // with permission, credited in the app). EquityPandit pages are cached a day on the server.
+    if (url.pathname === '/datacheck' && req.method === 'GET') {
+      if (limited(limits.history, who)) return;
+      const symbol = (url.searchParams.get('symbol') ?? '').trim().toUpperCase();
+      if (!/^[A-Z0-9&-]{1,20}\.NS$/.test(symbol)) return send(res, 400, { error: 'symbol must be an NSE stock, e.g. TCS.NS' });
+      try {
+        const [yahoo, ref] = await Promise.all([fetchCandles(symbol, '6mo').then((r) => r.candles), equityPanditHistory(symbol)]);
+        if (!ref.length) return send(res, 404, { error: `EquityPandit has no history page for ${symbol}` });
+        return send(res, 200, { symbol, primary: 'Yahoo', reference: 'EquityPandit', ...compareCloses(yahoo, ref) });
       } catch (e) {
         return send(res, 502, { error: (e as Error).message });
       }
