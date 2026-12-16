@@ -9,7 +9,7 @@
 // Moneycontrol, Zerodha, Groww and NSE/BSE have no free public API; see README for licensed feeds.
 
 // Browsers block Yahoo and Google News cross-origin (no CORS headers). In the web preview every
-// request goes through the local dev proxy (`npm run web:proxy`, scripts/web-proxy.mjs).
+// request goes through the local dev proxy in the Glintick server (`npm run server`, port 8787).
 // The phone app and Node scripts fetch directly.
 const IS_BROWSER = typeof document !== 'undefined' && typeof window !== 'undefined';
 const WEB_PROXY = 'http://localhost:8787/?url=';
@@ -18,6 +18,20 @@ const fetch: typeof globalThis.fetch = (input, init) => {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
   return globalThis.fetch(`${WEB_PROXY}${encodeURIComponent(url)}`);
 };
+
+/** True when running in a browser, where market data must go through the local proxy. */
+export const needsWebProxy = IS_BROWSER;
+
+/** Whether the browser-preview proxy (the Glintick server on port 8787) answers. Always true outside a browser. */
+export async function webProxyReachable(timeoutMs = 4000): Promise<boolean> {
+  if (!IS_BROWSER) return true;
+  try {
+    const r = await globalThis.fetch('http://localhost:8787/health', { signal: AbortSignal.timeout(timeoutMs) });
+    return r.ok;
+  } catch {
+    return false;
+  }
+}
 
 const UA = 'Mozilla/5.0 (Linux; Android 14) Glintick';
 const HEADERS = { 'User-Agent': UA };
