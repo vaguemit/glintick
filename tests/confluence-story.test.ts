@@ -326,3 +326,11 @@ test('scorecard: the range record is stated with its numbers and the rejected va
   assert.match(t, /86\.3% of the time in its 90% band/);
   assert.match(t, /did worse \(84\.2%\)/);
 });
+
+test('scorecard: coherence and timeframes are reported as adding nothing', async () => {
+  const { extrasScorecardSentence } = await import('../src/confluence/scorecard.ts');
+  const t = extrasScorecardSentence();
+  assert.match(t, /added nothing/);
+  assert.match(t, /\+0\.49%/);
+  assert.match(t, /not significant/);
+});

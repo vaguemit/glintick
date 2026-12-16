@@ -25,6 +25,8 @@ export const SCORECARD = {
   sources: 'Stock prices from Yahoo Finance (adjusted for splits and demergers), checked against EquityPandit and repaired on 60 bad days; index levels and India VIX from Investing.com.',
   /** The simulated 30-day range, replayed every 20 sessions for every stock. */
   range: { tests: 5293, inside90: 86.3, inside50: 46.9, below: 8.0, above: 5.7, volMatchedInside90: 84.2 },
+  /** 20-day return vs the other stocks for the aligned cases (overlap-adjusted t). */
+  extras: { bullishCoherent: { pct: 0, t: 0 }, bearishAllDown: { pct: 0.49, t: 1.7 }, bullishAllUp: { pct: -0.04, t: -0.2 } },
   command: 'npm run confluence:eval',
 } as const;
 
@@ -46,4 +48,11 @@ export function scorecardShort(): string {
 export function rangeScorecardSentence(): string {
   const r = SCORECARD.range;
   return `The simulated 30-day range, replayed ${r.tests.toLocaleString('en-IN')} times on the same 10 years, held the real price ${r.inside90}% of the time in its 90% band (a little narrow: below it ${r.below}%, above it ${r.above}%) and ${r.inside50}% in its middle 50% band. A version that matched today's volatility did worse (${r.volMatchedInside90}%), so the plain one is used.`;
+}
+
+/** Coherence and timeframe alignment, tested the same way. */
+export function extrasScorecardSentence(): string {
+  const e = SCORECARD.extras;
+  const p = (x: number) => `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x).toFixed(2)}%`;
+  return `Coherence and timeframe alignment were tested the same way and added nothing: bullish readings with high coherence did ${p(e.bullishCoherent.pct)} against the other stocks over 20 days, bullish ones with every timeframe up ${p(e.bullishAllUp.pct)}, and bearish ones with every timeframe down ${p(e.bearishAllDown.pct)} (t ${e.bearishAllDown.t}, not significant, and the opposite of what the label suggests).`;
 }
