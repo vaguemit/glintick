@@ -89,7 +89,8 @@ export type BreadthInput = {
   /** Index members' breadth today. */
   breadth?: { advancing: number; declining: number };
   /** The stock's sector index today, if it maps to one (e.g. NIFTY IT). */
-  sector?: { label: string; changePct: number; vs50dPct?: number };
+  /** `lastClose`: the move is from the latest daily close, not live today. */
+  sector?: { label: string; changePct: number; vs50dPct?: number; lastClose?: boolean };
   stockChangePct?: number;
   indexChangePct?: number;
   indexLabel: string;

@@ -122,7 +122,7 @@ export function breadthStream(input: BreadthInput | null): StreamReading {
     const trendPart = has(s.vs50dPct) ? clamp(s.vs50dPct * 4, -40, 40) : 0;
     parts.push({ score: clamp(s.changePct * 40 + trendPart, -100, 100), weight: 0.35 });
     bits.push(`${s.label} ${signed(s.changePct)}%${has(s.vs50dPct) ? ` (${abs1(s.vs50dPct)}% ${s.vs50dPct >= 0 ? 'above' : 'below'} its 50-day average)` : ''}`);
-    evidence.push({ text: `${s.label} ${signed(s.changePct)}% today`, value: s.changePct });
+    evidence.push({ text: `${s.label} ${signed(s.changePct)}% ${s.lastClose ? 'at the last close' : 'today'}`, value: s.changePct });
   }
 
   if (has(input.stockChangePct) && has(input.indexChangePct)) {
