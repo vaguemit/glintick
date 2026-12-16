@@ -35,3 +35,11 @@ test('data check: no shared dates', () => {
   const r = compareCloses(bars([1, 2]), []);
   assert.equal(r.verdict, 'no-overlap');
 });
+
+test('data check: several bars on one date count once, using the last', () => {
+  const ref = bars([100, 101]);
+  const intraday: Candle[] = [...bars([100]), { t: day(1) - 3600, o: 99, h: 99, l: 99, c: 99, v: 0 }, { t: day(1) + 3600, o: 101, h: 101, l: 101, c: 101, v: 0 }];
+  const r = compareCloses(intraday, ref);
+  assert.equal(r.overlap, 2);
+  assert.equal(r.verdict, 'match');
+});

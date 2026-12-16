@@ -23,7 +23,10 @@ export function compareCloses(primary: Candle[], reference: Candle[], opts?: { d
   const pn = opts?.primaryName ?? 'Yahoo';
   const rn = opts?.referenceName ?? 'EquityPandit';
   const ref = new Map(reference.map((c) => [candleDate(c.t), c.c]));
-  const recent = [...primary].sort((a, b) => a.t - b.t).slice(-days);
+  // One bar per date (the last one), so intraday bars can't be mistaken for daily closes.
+  const byDate = new Map<string, Candle>();
+  for (const c of [...primary].sort((a, b) => a.t - b.t)) byDate.set(candleDate(c.t), c);
+  const recent = [...byDate.values()].slice(-days);
   const pairs = recent.map((c) => ({ date: candleDate(c.t), primary: c.c, reference: ref.get(candleDate(c.t)) })).filter((p): p is { date: string; primary: number; reference: number } => p.reference != null && p.reference > 0 && p.primary > 0);
   if (!pairs.length) return { overlap: 0, matched: 0, differing: [], verdict: 'no-overlap', sentence: `No recent dates in common between ${pn} and ${rn}.` };
   const diffs = pairs.map((p) => ({ ...p, pct: Math.round((p.primary / p.reference - 1) * 10000) / 100 }));
