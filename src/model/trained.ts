@@ -207,5 +207,21 @@ export const TRAINED = {
       "ic": 0.0323,
       "icT": 1.36
     }
+  ],
+  "otherHorizons": [
+    {
+      "horizon": 5,
+      "dates": 730,
+      "ic": 0.0014,
+      "icT": 0.11,
+      "spread": 0.018
+    },
+    {
+      "horizon": 60,
+      "dates": 675,
+      "ic": 0.0144,
+      "icT": 0.76,
+      "spread": 1.031
+    }
   ]
 } as const;
