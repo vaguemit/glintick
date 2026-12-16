@@ -133,7 +133,7 @@ export function checkNarrative(raw: unknown, facts: NarrativeFact[]): NarrativeS
     if (hasActionWords(clean)) continue;
     if (!numbersBacked(clean, ids.map((id) => byId.get(id)!.text))) continue;
     out.push({ text: clean, cites: ids });
-    if (out.length >= 6) break;
+    if (out.length >= 8) break;
   }
   return out;
 }
