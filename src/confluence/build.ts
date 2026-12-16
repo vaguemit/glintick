@@ -7,6 +7,7 @@ import type { Candle, Snapshot } from '../api';
 import { NIFTY50, isIndianListing, ticker } from '../market';
 import { stockReport } from '../report';
 import { monteCarloRange } from './montecarlo';
+import { timeframeAlignment, type TimeframeAlignment } from './timeframes';
 import { classifyRegime, regimeStream } from './regime';
 import { lexiconSentiment, sentimentStream } from './sentiment';
 import { backtestConfluence, breadthStream, combineStreams, globalStream, trendStream } from './streams';
@@ -194,13 +195,25 @@ export async function buildConfluence(symbol: string, io: ConfluenceIO, opts?: {
     }
   }
 
+  // About two years of history when offered: the historical check needs it after the 200-day
+  // warm-up, and the monthly timeframe needs 12 months of averages.
+  const longer = async (s: string, fallback: Candle[]) => (io.history ? await io.history(s).catch(() => fallback) : fallback);
+  const stockLong = await longer(sym, stockDaily);
+  const stockBest = stockLong.length > stockDaily.length ? stockLong : stockDaily;
+
+  let timeframes: TimeframeAlignment | undefined;
+  try {
+    timeframes = stockBest.length ? timeframeAlignment(stockBest) : undefined;
+  } catch {
+    timeframes = undefined;
+  }
+
   let backtest: ConfluenceBacktest | undefined;
   if (wantBacktest && stockDaily.length && indexCandles.length) {
     try {
       // One year minus the 200-day warm-up leaves only ~50 testable days; use longer history when offered.
-      const longer = async (s: string, fallback: Candle[]) => (io.history ? await io.history(s).catch(() => fallback) : fallback);
-      const [stockLong, indexLong] = await Promise.all([longer(sym, stockDaily), longer(bench, indexCandles)]);
-      backtest = backtestConfluence(stockLong.length > stockDaily.length ? stockLong : stockDaily, indexLong.length > indexCandles.length ? indexLong : indexCandles);
+      const indexLong = bench === sym ? stockLong : await longer(bench, indexCandles);
+      backtest = backtestConfluence(stockBest, indexLong.length > indexCandles.length ? indexLong : indexCandles);
     } catch {
       backtest = undefined;
     }
@@ -218,6 +231,7 @@ export async function buildConfluence(symbol: string, io: ConfluenceIO, opts?: {
     regime,
     range,
     backtest,
+    timeframes,
     disclaimer: CONFLUENCE_DISCLAIMER,
   };
 }

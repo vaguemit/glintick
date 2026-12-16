@@ -3,6 +3,7 @@
 // deliberately: regime.ts, sentiment.ts, montecarlo.ts, streams.ts and build.ts all depend on it.
 // Everything here is data and rule-based reading, never a buy/sell recommendation.
 import type { Candle, NewsItem, Snapshot } from '../api';
+import type { TimeframeAlignment } from './timeframes';
 
 export type Direction = 'bullish' | 'bearish' | 'neutral';
 export type StreamKey = 'trend' | 'news' | 'regime' | 'breadth' | 'global';
@@ -164,6 +165,8 @@ export type ConfluenceResult = {
   regime?: Regime;
   range?: MonteCarloResult;
   backtest?: ConfluenceBacktest;
+  /** Trend on the daily, weekly and monthly charts and whether they agree (needs ~2 years of history). */
+  timeframes?: TimeframeAlignment;
   disclaimer: string;
 };
 

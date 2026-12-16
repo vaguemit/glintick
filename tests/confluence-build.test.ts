@@ -205,3 +205,12 @@ test('confluence: banks read NIFTY FIN SERVICE from its daily history, not Yahoo
   assert.equal(sectorLine.text, 'NIFTY FIN SERVICE +1.0% at the last close');
   assert.match(breadth.reason, /above its 50-day average/);
 });
+
+test('confluence: timeframe alignment uses the longer history when offered', async () => {
+  const { io } = fakeIO({ history: async () => candles(1000, 0.0012, 600) });
+  const r = await buildConfluence('TCS.NS', io, { now: NOW, backtest: false });
+  assert.ok(r.timeframes);
+  assert.deepEqual(r.timeframes.readings.map((x) => x.timeframe), ['daily', 'weekly', 'monthly']);
+  const short = await buildConfluence('TCS.NS', fakeIO().io, { now: NOW, backtest: false });
+  assert.ok(short.timeframes && short.timeframes.readings.length < 3, 'a year of history cannot read the monthly chart');
+});
