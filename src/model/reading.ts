@@ -66,3 +66,11 @@ export function tiltWords(tilt: number): string {
   if (tilt > -0.5) return 'ranks below the middle';
   return 'ranks near the bottom of the Nifty 50';
 }
+
+/** One sentence on the other holding periods the same model was tested over. */
+export function horizonsSentence(list: readonly { horizon: number; ic: number; icT: number }[] = TRAINED.otherHorizons): string {
+  if (!list.length) return '';
+  const parts = list.map((o) => `${o.horizon} days ${o.ic >= 0 ? '+' : ''}${o.ic.toFixed(3)}${Math.abs(o.icT) >= 2 ? ` (t ${o.icT.toFixed(1)})` : ''}`);
+  const none = list.every((o) => Math.abs(o.icT) < 2);
+  return `Over other holding periods the rank correlation was ${parts.join(', ')}${none ? ': no reliable edge there either' : ''}.`;
+}
