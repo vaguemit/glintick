@@ -169,3 +169,58 @@ export function TrackRecord({ mono }: { mono?: boolean }) {
     </View>
   );
 }
+
+// ------------------------------------------------------------------ resonance lanes
+const LANES = [
+  ['trend', 'Trend'],
+  ['regime', 'Regime'],
+  ['breadth', 'Breadth'],
+  ['global', 'Global'],
+] as const;
+
+/** Cell colour for a stream score: green or red by direction, stronger readings more opaque; neutral grey. */
+export function laneColor(score: number | null): { fill: string; opacity: number } {
+  if (score == null) return { fill: 'transparent', opacity: 0 };
+  if (score >= 15) return { fill: C.up, opacity: Math.min(1, 0.3 + score / 140) };
+  if (score <= -15) return { fill: C.down, opacity: Math.min(1, 0.3 - score / 140) };
+  return { fill: C.lineStrong, opacity: 1 };
+}
+
+/**
+ * One lane per replayed stream across the history, plus an "aligned" lane: how many streams leaned
+ * the session's way. Shows when the readings lined up and when they pulled apart.
+ */
+export function ResonanceLanes({ history, width }: { history: ConfluenceHistory; width: number }) {
+  const pts = history.points;
+  if (pts.length < 2) return null;
+  const labelW = 58;
+  const laneH = 12;
+  const gap = 3;
+  const w = Math.max(60, width - labelW);
+  const cell = w / pts.length;
+  const share = (k: (typeof LANES)[number][0], side: 1 | -1) =>
+    Math.round((pts.filter((p) => p.streams[k] != null && side * p.streams[k]! >= 15).length / pts.length) * 100);
+  const summary = LANES.map(([k, l]) => `${l}: bullish ${share(k, 1)}% of sessions, bearish ${share(k, -1)}%`).join('; ');
+  const rows = [...LANES, ['aligned', 'Aligned'] as const];
+  return (
+    <View accessible accessibilityLabel={`Resonance over ${pts.length} sessions. ${summary}.`}>
+      {rows.map(([k, l]) => (
+        <View key={k} style={[s.row, { height: laneH, marginBottom: gap }]}>
+          <Text style={[num, { color: C.dim, fontSize: 10, width: labelW }]}>{l}</Text>
+          <Svg width={w} height={laneH}>
+            {pts.map((p, i) => {
+              if (k === 'aligned') {
+                const f = p.of ? p.aligned / p.of : 0;
+                const fill = p.direction === 'neutral' ? C.lineStrong : dirColor(p.direction);
+                return <Rect key={i} x={i * cell} y={laneH * (1 - f)} width={Math.max(0.6, cell - 0.3)} height={laneH * f} fill={fill} opacity={0.85} />;
+              }
+              const c = laneColor(p.streams[k]);
+              return <Rect key={i} x={i * cell} y={0} width={Math.max(0.6, cell - 0.3)} height={laneH} fill={c.fill} opacity={c.opacity} />;
+            })}
+          </Svg>
+        </View>
+      ))}
+      <Text style={[s.faint, { marginTop: 2, lineHeight: 16 }]}>Green bullish, red bearish, grey neutral; stronger readings are brighter. The last row is how many streams leaned the session&apos;s way.</Text>
+    </View>
+  );
+}
