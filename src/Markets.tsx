@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ScrollView, View, Text, RefreshControl } from 'react-native';
 import { Quote, Snapshot, compact, fmt } from './api';
 import { fetchQuoteCached, fetchScreenerCached, fetchSnapshotsCached } from './cache';
-import { GLOBAL_INDICES, INDIA_INDICES, INDIA_SECTORS, MACRO, NIFTY50, indiaSession, label, ticker } from './market';
+import { GLOBAL_INDICES, INDIA_INDICES, INDIA_SECTORS, MACRO, NIFTY50, YAHOO_QUOTE_LABEL, indiaSession, label, ticker } from './market';
 import { Breadth, Heatmap } from './charts';
 import { NewsList } from './News';
 import { SectorRotationPanel } from './SectorRotation';
@@ -71,7 +71,7 @@ export default function Markets({ onOpen }: { onOpen: (sym: string) => void }) {
   const nifty = useMemo(() => NIFTY50.map((x) => snaps[x]).filter(Boolean), [snaps]);
   const sectors = useMemo(
     () =>
-      INDIA_SECTORS.map((sec) => ({ ...sec, snap: snaps[sec.symbol] }))
+      INDIA_SECTORS.map((sec) => ({ ...sec, label: YAHOO_QUOTE_LABEL[sec.symbol] ?? sec.label, snap: snaps[sec.symbol] }))
         .filter((sec) => Boolean(sec.snap))
         .sort((a, b) => (b.snap?.changePct ?? 0) - (a.snap?.changePct ?? 0)),
     [snaps],

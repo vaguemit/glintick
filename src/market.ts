@@ -111,3 +111,9 @@ export function pickSearchHit(q: string, hits: { symbol: string }[]): string | n
 
 /** NSE indices whose long daily history the Glintick server supplies from Investing.com. */
 export const SERVER_HISTORY_INDICES = ['^NSEI', '^INDIAVIX', '^CNXIT', '^CNXPHARMA', '^CNXFMCG', '^CNXAUTO', '^CNXMETAL', '^CNXENERGY', '^CNXREALTY', '^CNXFIN'] as const;
+
+/**
+ * Where Yahoo's live quote for a symbol is a different index than its name says, the label to show
+ * next to that quote. Yahoo's ^CNXFIN is NIFTY FINSRV25 50, not NIFTY FIN SERVICE.
+ */
+export const YAHOO_QUOTE_LABEL: Record<string, string> = { '^CNXFIN': 'FinSrv 25/50' };
