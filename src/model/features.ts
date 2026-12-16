@@ -39,6 +39,23 @@ export const FEATURE_LABEL: Record<FeatureName, string> = {
   atrPct: 'Average daily range',
 };
 
+/** Short labels that fit a phone row. */
+export const FEATURE_SHORT: Record<FeatureName, string> = {
+  ret5: '1-week return',
+  ret21: '1-month return',
+  mom6_1: '6-mo momentum',
+  vol21: 'Volatility',
+  volRatio: 'Vol vs 6 mo',
+  rsi14: 'RSI 14',
+  dist50: 'vs 50-day avg',
+  dist200: 'vs 200-day avg',
+  high52: 'vs 52-wk high',
+  relStr21: 'vs Nifty, 1 mo',
+  volumeSurge: 'Volume surge',
+  beta63: 'Beta',
+  atrPct: 'Daily range',
+};
+
 /** Bars a stock needs before its first feature row (dist200 and high52 need about a year). */
 export const MIN_BARS = 252;
 

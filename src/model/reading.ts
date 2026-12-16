@@ -2,7 +2,7 @@
 // The reading says where the model ranks the stock against the Nifty 50; the record says how much
 // such rankings have been worth out of sample (so far: nothing reliable). Never a buy or sell call.
 import type { Candle } from '../api';
-import { FEATURES, FEATURE_LABEL, type FeatureName, featuresAt, zScoreAgainst } from './features';
+import { FEATURES, FEATURE_LABEL, FEATURE_SHORT, type FeatureName, featuresAt, zScoreAgainst } from './features';
 import { alignIndex, type RefStats } from './panel';
 import { TRAINED } from './trained';
 
@@ -25,7 +25,7 @@ export type ModelReading = {
   excessPct: number;
   /** -1..1: where that sits between the model's lowest and highest typical readings. */
   tilt: number;
-  drivers: { feature: FeatureName; label: string; z: number; contribution: number }[];
+  drivers: { feature: FeatureName; label: string; short: string; z: number; contribution: number }[];
   horizon: number;
 };
 
@@ -39,7 +39,7 @@ export function modelReading(candles: Candle[], index: Candle[], m: ModelWeights
   const row = featuresAt(cs, cs.length - 1, alignIndex(cs, index));
   if (!row) return undefined;
   const z = zScoreAgainst(row, m.ref.stats);
-  const drivers = FEATURES.map((k, i) => ({ feature: k, label: FEATURE_LABEL[k], z: z[k], contribution: m.weights[i] * z[k] }))
+  const drivers = FEATURES.map((k, i) => ({ feature: k, label: FEATURE_LABEL[k], short: FEATURE_SHORT[k], z: z[k], contribution: m.weights[i] * z[k] }))
     .sort((a, b) => Math.abs(b.contribution) - Math.abs(a.contribution));
   const excessPct = m.intercept + drivers.reduce((a, d) => a + d.contribution, 0);
   return { excessPct, tilt: Math.max(-1, Math.min(1, excessPct / (2 * typicalRange(m)))), drivers, horizon: m.horizon };
