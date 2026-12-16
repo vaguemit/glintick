@@ -43,6 +43,7 @@ const { drawdowns } = await import('../src/drawdown.ts');
 const { gapStats } = await import('../src/gaps.ts');
 const { streaks } = await import('../src/streaks.ts');
 const { weekdayReturns } = await import('../src/weekday.ts');
+const { vixRegime } = await import('../src/vixRegime.ts');
 const { TRAINED } = await import('../src/model/trained.ts');
 type ConfluenceHistory = import('../src/confluence/history.ts').ConfluenceHistory;
 
@@ -1130,6 +1131,33 @@ Use for "has INFY fallen five days in a row before?", "does RELIANCE usually fil
           wd ? `\n**Day of the week.** ${wd.sentence}\n\n| day | sessions | average | up | t |\n|---|---|---|---|---|\n${wd.rows.map((r) => `| ${r.day} | ${r.sessions} | ${pctS(r.avgPct)} | ${Math.round(r.upShare * 100)}% | ${Number.isFinite(r.t) ? r.t.toFixed(1) : '—'} |`).join('\n')}` : '',
           `\n${NOT_ADVICE}`,
         ].filter(Boolean).join('\n'),
+      );
+    },
+  );
+
+  server.registerTool(
+    'glintick_vix_regime',
+    {
+      title: 'India VIX and what followed',
+      description: `What the Nifty 50 did in the 20 sessions after each level of India VIX: every day's VIX is ranked against the year before it (no lookahead) and split into fifths, and the next 20 sessions' average return, share up and realised swing are reported per fifth, with where VIX stands now. Uses Investing.com's ten years of both series.
+Use for "is the market fearful right now and what has that meant?", "does high VIX mean a bounce?". ${NOT_ADVICE}`,
+      inputSchema: z.strictObject({ horizon: z.number().int().min(5).max(60).default(20).describe('Sessions after each day to measure'), response_format: FORMAT }),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    async ({ horizon, response_format }) => {
+      const ix = (await indexHistory('^NSEI', 10)) ?? (await timeout(fetchCandles('^NSEI', '2y'), 20_000, 'Fetching the Nifty 50')).candles;
+      const vx = (await indexHistory('^INDIAVIX', 10)) ?? (await timeout(fetchCandles('^INDIAVIX', '2y'), 20_000, 'Fetching India VIX')).candles;
+      const r = vixRegime(ix, vx, horizon);
+      if (!r) throw new Error('Not enough India VIX history.');
+      return reply(response_format, r as unknown as Record<string, unknown>, () =>
+        [
+          `## India VIX and the next ${horizon} sessions (${r.from} to ${r.to})`,
+          `\n${r.sentence}`,
+          `\n| VIX vs past year | days | next ${horizon} sessions | up | swing / yr | t |`,
+          '|---|---|---|---|---|---|',
+          ...r.buckets.map((b, i) => `| ${b.label}${r.current?.bucket === i ? ' (now)' : ''} | ${b.days} | ${pctS(b.avgFwdPct)} | ${Math.round(b.upShare * 100)}% | ${b.fwdVolPct.toFixed(0)}% | ${Number.isFinite(b.t) ? b.t.toFixed(1) : '—'} |`),
+          `\nt-statistics use every ${horizon}th day so overlapping windows are not counted twice. ${NOT_ADVICE}`,
+        ].join('\n'),
       );
     },
   );
