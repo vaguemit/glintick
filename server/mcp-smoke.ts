@@ -29,7 +29,7 @@ async function call(name: string, args: Record<string, unknown>, show = 600) {
 
 const { tools } = await client.listTools();
 console.log('tools:', tools.map((t) => t.name).join(', '));
-assert.equal(tools.length, 27);
+assert.equal(tools.length, 28);
 for (const t of tools) assert.ok(t.description && t.annotations, `${t.name} needs a description and annotations`);
 
 let r = await call('glintick_search_symbols', { query: 'HDFC Bank', limit: 3 });
@@ -79,6 +79,9 @@ assert.ok(!r.isError && /Daily moves: SBIN\.NS/.test(text(r)) && /beyond 3σ/.te
 
 r = await call('glintick_data_check', { symbol: '^NSEI' }, 600);
 assert.ok(!r.isError && /Price check: \^NSEI/.test(text(r)) && /Investing\.com/.test(text(r)), 'data check should compare an index with Investing.com');
+
+r = await call('glintick_off_highs', { limit: 5 }, 900);
+assert.ok(!r.isError && /Off their highs \(50 stocks/.test(text(r)) && /below 1-year high/.test(text(r)), 'off highs should cover the Nifty 50');
 
 r = await call('glintick_breadth_history', { sessions: 40 }, 1200);
 assert.ok(!r.isError && /above 50-day/.test(text(r)) && /members are above/.test(text(r)), 'breadth history should report the shares');
