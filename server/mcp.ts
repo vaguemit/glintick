@@ -38,6 +38,7 @@ const { correlationMatrix } = await import('../src/correlation.ts');
 const { marketBrief } = await import('../src/marketBrief.ts');
 const { MODEL_RECORD, modelReading, modelRecordSentence, tiltWords } = await import('../src/model/reading.ts');
 const { rankByModel } = await import('../src/model/rank.ts');
+const { seasonality } = await import('../src/seasonality.ts');
 const { TRAINED } = await import('../src/model/trained.ts');
 type ConfluenceHistory = import('../src/confluence/history.ts').ConfluenceHistory;
 
@@ -1032,6 +1033,36 @@ Every answer carries the model's walk-forward out-of-sample record, which so far
           `\n${record}`,
           `\n${credit} ${NOT_ADVICE}`,
         ].filter(Boolean).join('\n'),
+      );
+    },
+  );
+
+  server.registerTool(
+    'glintick_seasonality',
+    {
+      title: 'Seasonality by calendar month',
+      description: `How each calendar month has gone for a stock or index: average and median return, share of years up, best and worst, and a t-statistic, measured last close to last close. Indian indices use Investing.com's ten years; others use Yahoo's full monthly history.
+Use for "is December usually good for TCS?", "how has the Nifty done in each month?". With about ten years per month most patterns are chance, and the answer says so. ${NOT_ADVICE}`,
+      inputSchema: z.strictObject({ symbol: SYMBOL, response_format: FORMAT }),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    async ({ symbol, response_format }) => {
+      const sym = norm(symbol);
+      const inv = await indexHistory(sym, 10);
+      const candles = inv && inv.length > 500 ? inv : (await timeout(fetchCandles(sym, 'max'), 20_000, `Fetching ${sym}`)).candles;
+      if (!candles.length) throw unknownSymbol(sym);
+      const r = seasonality(candles);
+      const source = inv && inv.length > 500 ? 'Investing.com' : 'Yahoo';
+      const p = (x: number) => (Number.isFinite(x) ? pctS(x) : '—');
+      return reply(response_format, { symbol: sym, source, ...r, history: undefined }, () =>
+        [
+          `## Seasonality: ${sym} (${r.from ?? '?'} to ${r.to ?? '?'}, ${source})`,
+          `\n${r.sentence}`,
+          '\n| month | years | average | median | up | best | worst | t |',
+          '|---|---|---|---|---|---|---|---|',
+          ...r.months.map((m) => `| ${m.label} | ${m.years} | ${p(m.mean)} | ${p(m.median)} | ${Number.isFinite(m.upShare) ? Math.round(m.upShare * 100) + '%' : '—'} | ${p(m.best)} | ${p(m.worst)} | ${Number.isFinite(m.t) ? m.t.toFixed(1) : '—'} |`),
+          `\nWith 12 months tested, one or two will show |t| above 2 by chance alone. ${NOT_ADVICE}`,
+        ].join('\n'),
       );
     },
   );
