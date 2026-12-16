@@ -17,9 +17,20 @@ Terminal-style mobile app (Expo / React Native + Expo Router) for NSE, BSE, NYSE
 - **Instant alerts**: connect the Glintick server (Triggers tab) and triggers are checked every 5 s, with a push notification the moment one fires, app open or closed.
 - **Real-time NSE/BSE, streamed**: with Angel One SmartAPI keys on the server, it holds one Angel One WebSocket and pushes Indian stocks and Nifty / Bank Nifty / Sensex to the app as they trade (about twice a second, marked REAL-TIME). While streaming, triggers are checked every second instead of every 5.
 - **Home-screen widget** (Android): your first watchlist with live prices; tap a row to open that stock.
-- **Confluence** (stock page and Claude): five independent readings of a stock, each with its reason and numbers: trend, news sentiment (headlines scored by a finance word list, or by AI on the server), market regime (index trend plus VIX), breadth & sector, and the global backdrop (US, Asia, rupee, crude, yields). It shows how many agree as a 0–100 score, a 30-day price range simulated from the stock's own past moves, and how similar agreement played out over the past two years. Data, not advice.
+- **Confluence** (stock page, terminal and Claude): five independent readings of a stock, each with its reason and numbers: trend, news sentiment (headlines scored by a finance word list, or by AI on the server), market regime (index trend plus VIX), breadth & sector, and the global backdrop (US, Asia, rupee, crude, yields). Around them:
+  - **Coherence** (A–D): how strongly the streams agree, not just how many.
+  - **Timeframes**: the trend on the daily, weekly and monthly charts, and whether they agree.
+  - **Cited summary**: every sentence names the numbered facts it uses; an AI version (Groq, on the server) is checked so no sentence cites nothing, invents a number, or says buy/sell/avoid.
+  - **Score history and resonance lanes**: the price-based score for each of the last 180 sessions next to the price, and one lane per stream showing when the readings lined up.
+  - **Simulated 30-day range** with its own **calibration**: how often that range held the real price at past dates.
+  - **Price check**: Yahoo's last 20 closes compared with EquityPandit's.
+  - **Track record**, shown with every reading: on 10 years of the Nifty 50 the score did **not** predict returns, and the range held the real price 86.3% of the time against a 90% target. Data, not advice.
+- **Confluence scan** (Scan → Agree, and Claude): every Nifty 50 stock's reading, sorted by score, with coherence and timeframes.
+- **Terminal mode** (`/terminal`, web and desktop): a dense dark view with a command line (type a name, or `vs INFY` to compare two stocks) and keyboard shortcuts (`/` `R` `A` `J` `K` `?`).
+- **Breadth over time** (Markets and Claude): the share of Nifty 50 stocks above their 50- and 200-day averages for a year, and the advance/decline line.
+- **Volatility cone** (Technicals and Claude): today's 10/20/60/120-day volatility against the stock's own two-year range.
+- **Moving together** (Portfolio and Claude): how closely your holdings' daily moves are correlated, and the most and least related pair.
 - **Accounts & cloud sync** (optional): sign in with an emailed 6-digit code (no password) and your watchlists, portfolio, triggers and currency setting are backed up and kept in step across phones and tablets. New phone? “Sign in to restore” on the first screen brings everything back. Account icon at the top right.
-
 - **Sector rotation** (Markets, terminal and Claude): every NSE sector's relative strength against the Nifty 50 as a map, trend (vs its 50-day average) against momentum (10-session change), with 10-week tails, sorted into leading, weakening, lagging and improving. Index history comes from Investing.com through the Glintick server. A description of the past few weeks, not a forecast.
 
 ## Run & Verify
@@ -29,7 +40,8 @@ npx expo start                                   # app (Expo Go or a dev build)
 npm run server                                   # Glintick server on :8787 (also the web-preview data proxy)
 npm run typecheck                                # app + server TypeScript
 npm run lint
-npm test                                         # unit tests (indicators, portfolio, alerts, TOTP, briefings, sync, server, insights)
+npm test                                         # unit tests (indicators, portfolio, alerts, sync, server, Confluence, rotation, breadth, volatility, data sources)
+npm run confluence:eval                          # the 10-year test behind the track record (a few minutes)
 npm run mcp:smoke                                # MCP server: every tool against live data
 node --experimental-strip-types scripts/smoke.ts # live check of every data source
 ```
@@ -69,7 +81,13 @@ The importer (`server/history-sources.ts`) is polite: one request every 2 second
 | `glintick_search_symbols` | Name → symbol (`HDFC Bank` → `HDFCBANK.NS`) |
 | `glintick_get_quotes` | Prices, day range, volume, 52-week range for up to 25 symbols |
 | `glintick_market_overview` | India (indices, sectors, Nifty 50 breadth, top movers), US (indices, gainers/losers/active) or global |
-| `glintick_confluence` | Five independent readings (trend, news sentiment, market regime, breadth & sector, global backdrop), how many agree, a simulated 30-day price range and a two-year historical check |
+| `glintick_confluence` | Five independent readings (trend, news sentiment, market regime, breadth & sector, global backdrop), how many agree, coherence, timeframes, a cited summary, a simulated 30-day range with its calibration, optional 180-session history and the 10-year track record |
+| `glintick_confluence_scan` | Confluence for the Nifty 50 (or a list), sorted by score |
+| `glintick_sector_rotation` | Every NSE sector as leading, weakening, lagging or improving against the Nifty 50 |
+| `glintick_breadth_history` | Share of Nifty 50 stocks above their 50/200-day averages and the advance/decline line over time |
+| `glintick_volatility` | Volatility cone: today's volatility per window against the stock's own two-year range |
+| `glintick_correlation` | How closely 2–12 stocks' daily moves are correlated |
+| `glintick_data_check` | An NSE stock's recent closes from Yahoo checked against EquityPandit |
 | `glintick_stock_report` | Why it's moving, trend, RSI/MACD, ATR, volume, range, returns, support/resistance, valuation, analysts, results date, signal score, notes, headlines |
 | `glintick_price_history` | Daily/weekly OHLCV candles |
 | `glintick_screen` | Screen the Nifty 50 (or your list) by RSI, volume spike, distance from 52-week high, trend, score |
