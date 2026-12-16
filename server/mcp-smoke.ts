@@ -29,7 +29,7 @@ async function call(name: string, args: Record<string, unknown>, show = 600) {
 
 const { tools } = await client.listTools();
 console.log('tools:', tools.map((t) => t.name).join(', '));
-assert.equal(tools.length, 22);
+assert.equal(tools.length, 23);
 for (const t of tools) assert.ok(t.description && t.annotations, `${t.name} needs a description and annotations`);
 
 let r = await call('glintick_search_symbols', { query: 'HDFC Bank', limit: 3 });
@@ -61,6 +61,9 @@ assert.ok(!r.isError && /Learned model: INFY\.NS/.test(text(r)) && /walk-forward
 
 r = await call('glintick_model', { limit: 3 }, 1500);
 assert.ok(!r.isError && /Nifty 50 ranked/.test(text(r)) && /EquityPandit/.test(text(r)), 'model should rank the Nifty 50 and credit the sources');
+
+r = await call('glintick_seasonality', { symbol: '^NSEI' }, 900);
+assert.ok(!r.isError && /Seasonality: \^NSEI/.test(text(r)) && /Investing\.com/.test(text(r)) && /\| Dec \|/.test(text(r)), 'seasonality should use Investing.com for the Nifty');
 
 r = await call('glintick_breadth_history', { sessions: 40 }, 1200);
 assert.ok(!r.isError && /above 50-day/.test(text(r)) && /members are above/.test(text(r)), 'breadth history should report the shares');
