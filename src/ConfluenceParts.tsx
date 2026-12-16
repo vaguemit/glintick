@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { Linking, Text, View } from 'react-native';
 import Svg, { Line, Path, Rect } from 'react-native-svg';
 import type { ConfluenceHistory } from './confluence/history';
+import { RESEARCH_CREDIT } from './credits';
 import type { Narrative } from './confluence/narrative';
 import { SCORECARD, scorecardSentence } from './confluence/scorecard';
 import type { Coherence, Direction } from './confluence/types';
@@ -164,6 +165,7 @@ export function TrackRecord({ mono }: { mono?: boolean }) {
       <Text style={[s.faint, { marginTop: 4, lineHeight: 16 }]}>
         {`Streams tested: ${SCORECARD.streamsTested}. ${SCORECARD.notTested} Known biases: ${SCORECARD.biases}`}
       </Text>
+      <Text style={[s.faint, { marginTop: 4, lineHeight: 16 }]}>{RESEARCH_CREDIT}</Text>
     </View>
   );
 }

@@ -1,9 +1,10 @@
 // Account: sign in with an emailed 6-digit code (no password), see sync status, sign out, delete account.
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Linking, Platform, ScrollView, Text, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCloud, type CloudStatus } from '../cloud/CloudProvider';
+import { DATA_CREDITS } from '../credits';
 import { haptic } from '../haptics';
 import { useAppStore } from '../store';
 import { C, Dot, Icon, IconButton, Panel, Press, T, TextButton, num, s } from '../ui';
@@ -56,6 +57,7 @@ export default function Account() {
         ) : (
           <SignIn fromSetup={fromSetup} />
         )}
+        <DataSources />
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -70,6 +72,27 @@ function Hero({ icon, title, body }: { icon: React.ComponentProps<typeof Icon>['
       <Text style={[s.h1, { fontSize: 24 }]}>{title}</Text>
       <Text style={[s.dim, { fontSize: T.body, marginTop: 6, lineHeight: 20 }]}>{body}</Text>
     </View>
+  );
+}
+
+/** Credits for the data Glintick shows and researches with. */
+function DataSources() {
+  return (
+    <Panel title="Data sources">
+      {DATA_CREDITS.map((d) => (
+        <Press
+          key={d.name}
+          accessibilityRole="link"
+          accessibilityLabel={`${d.name}: ${d.what}. Opens ${d.url}`}
+          onPress={() => void Linking.openURL(d.url).catch(() => undefined)}
+          style={{ minHeight: 44, justifyContent: 'center', paddingVertical: 6 }}
+        >
+          <Text style={[s.text, { fontWeight: '700' }]}>{d.name}</Text>
+          <Text style={[s.dim, { lineHeight: 18, marginTop: 2 }]}>{d.what}</Text>
+        </Press>
+      ))}
+      <Text style={[s.faint, { marginTop: 6, lineHeight: 16 }]}>Everything Glintick shows is data and rule-based calculation, not investment advice.</Text>
+    </Panel>
   );
 }
 
