@@ -3,6 +3,7 @@
 // deliberately: regime.ts, sentiment.ts, montecarlo.ts, streams.ts and build.ts all depend on it.
 // Everything here is data and rule-based reading, never a buy/sell recommendation.
 import type { Candle, NewsItem, Snapshot } from '../api';
+import type { RangeCalibration } from './calibration';
 import type { TimeframeAlignment } from './timeframes';
 
 export type Direction = 'bullish' | 'bearish' | 'neutral';
@@ -164,6 +165,8 @@ export type ConfluenceResult = {
   summary: ConfluenceSummary;
   regime?: Regime;
   range?: MonteCarloResult;
+  /** How often this stock's simulated range held the real price at past dates. */
+  calibration?: RangeCalibration;
   backtest?: ConfluenceBacktest;
   /** Trend on the daily, weekly and monthly charts and whether they agree (needs ~2 years of history). */
   timeframes?: TimeframeAlignment;

@@ -6,6 +6,7 @@
 import type { Candle, Snapshot } from '../api';
 import { NIFTY50, isIndianListing, ticker } from '../market';
 import { stockReport } from '../report';
+import { rangeCalibration, type RangeCalibration } from './calibration';
 import { monteCarloRange } from './montecarlo';
 import { timeframeAlignment, type TimeframeAlignment } from './timeframes';
 import { classifyRegime, regimeStream } from './regime';
@@ -201,6 +202,15 @@ export async function buildConfluence(symbol: string, io: ConfluenceIO, opts?: {
   const stockLong = await longer(sym, stockDaily);
   const stockBest = stockLong.length > stockDaily.length ? stockLong : stockDaily;
 
+  let calibration: RangeCalibration | undefined;
+  if (simulate && range) {
+    try {
+      calibration = rangeCalibration(stockBest, { days: 30, step: 5, paths: 1000 }) ?? undefined;
+    } catch {
+      calibration = undefined;
+    }
+  }
+
   let timeframes: TimeframeAlignment | undefined;
   try {
     timeframes = stockBest.length ? timeframeAlignment(stockBest) : undefined;
@@ -230,6 +240,7 @@ export async function buildConfluence(symbol: string, io: ConfluenceIO, opts?: {
     summary,
     regime,
     range,
+    calibration,
     backtest,
     timeframes,
     disclaimer: CONFLUENCE_DISCLAIMER,

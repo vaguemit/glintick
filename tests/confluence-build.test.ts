@@ -214,3 +214,13 @@ test('confluence: timeframe alignment uses the longer history when offered', asy
   const short = await buildConfluence('TCS.NS', fakeIO().io, { now: NOW, backtest: false });
   assert.ok(short.timeframes && short.timeframes.readings.length < 3, 'a year of history cannot read the monthly chart');
 });
+
+test('confluence: the simulated range comes with its calibration on past dates', async () => {
+  const { io } = fakeIO({ history: async () => candles(1000, 0.0012, 600) });
+  const r = await buildConfluence('TCS.NS', io, { now: NOW, backtest: false });
+  assert.ok(r.range && r.calibration);
+  assert.ok(r.calibration.tests >= 50);
+  assert.ok(r.calibration.inside90 >= 0 && r.calibration.inside90 <= 100);
+  const off = await buildConfluence('TCS.NS', io, { now: NOW, backtest: false, simulate: false });
+  assert.equal(off.calibration, undefined, 'no range, no calibration');
+});
