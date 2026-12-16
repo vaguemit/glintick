@@ -24,9 +24,11 @@ Terminal-style mobile app (Expo / React Native + Expo Router) for NSE, BSE, NYSE
   - **Score history and resonance lanes**: the price-based score for each of the last 180 sessions next to the price, and one lane per stream showing when the readings lined up.
   - **Simulated 30-day range** with its own **calibration**: how often that range held the real price at past dates.
   - **Price check**: Yahoo's last 20 closes compared with EquityPandit's.
-  - **Track record**, shown with every reading: on 10 years of the Nifty 50 the score did **not** predict returns, and the range held the real price 86.3% of the time against a 90% target. Data, not advice.
+  - **Track record**, shown with every reading: on 10 years of the Nifty 50 the score did **not** predict returns; coherence and timeframe alignment, tested the same way, added nothing either; the range held the real price 86.3% of the time against a 90% target. Data, not advice.
+- **Market brief** (top of Markets, terminal `M`, and Claude): a short cited summary of the Indian market: the Nifty 50's move, regime, timeframes, breadth, the global backdrop and the leading and lagging sectors.
+- **New triggers**: *Trend reading* (Confluence's trend stream, −100 to 100, so "above 15" fires when the trend turns bullish) and *Volatility percentile*, checked like every other trigger.
 - **Confluence scan** (Scan → Agree, and Claude): every Nifty 50 stock's reading, sorted by score, with coherence and timeframes.
-- **Terminal mode** (`/terminal`, web and desktop): a dense dark view with a command line (type a name, or `vs INFY` to compare two stocks) and keyboard shortcuts (`/` `R` `A` `J` `K` `?`).
+- **Terminal mode** (`/terminal`, web and desktop): a dense dark view with a command line (type a name, or `vs INFY` to compare two stocks) and keyboard shortcuts (`/` `R` `A` `J` `K` `M` `?`).
 - **Breadth over time** (Markets and Claude): the share of Nifty 50 stocks above their 50- and 200-day averages for a year, and the advance/decline line.
 - **Volatility cone** (Technicals and Claude): today's 10/20/60/120-day volatility against the stock's own two-year range.
 - **Moving together** (Portfolio and Claude): how closely your holdings' daily moves are correlated, and the most and least related pair.
@@ -83,6 +85,7 @@ The importer (`server/history-sources.ts`) is polite: one request every 2 second
 | `glintick_market_overview` | India (indices, sectors, Nifty 50 breadth, top movers), US (indices, gainers/losers/active) or global |
 | `glintick_confluence` | Five independent readings (trend, news sentiment, market regime, breadth & sector, global backdrop), how many agree, coherence, timeframes, a cited summary, a simulated 30-day range with its calibration, optional 180-session history and the 10-year track record |
 | `glintick_confluence_scan` | Confluence for the Nifty 50 (or a list), sorted by score |
+| `glintick_market_brief` | Cited brief on the Indian market, with its numbered facts |
 | `glintick_sector_rotation` | Every NSE sector as leading, weakening, lagging or improving against the Nifty 50 |
 | `glintick_breadth_history` | Share of Nifty 50 stocks above their 50/200-day averages and the advance/decline line over time |
 | `glintick_volatility` | Volatility cone: today's volatility per window against the stock's own two-year range |
