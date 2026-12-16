@@ -364,7 +364,16 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/datacheck' && req.method === 'GET') {
       if (limited(limits.history, who)) return;
       const symbol = (url.searchParams.get('symbol') ?? '').trim().toUpperCase();
-      if (!/^[A-Z0-9&-]{1,20}\.NS$/.test(symbol)) return send(res, 400, { error: 'symbol must be an NSE stock, e.g. TCS.NS' });
+      if (INVESTING_IDS[symbol]) {
+        // Indian indices: Yahoo checked against Investing.com.
+        try {
+          const [yahoo, ref] = await Promise.all([fetchCandles(symbol, '6mo').then((r) => r.candles), investingHistory(symbol, 1)]);
+          return send(res, 200, { symbol, primary: 'Yahoo', reference: 'Investing.com', ...compareCloses(yahoo, ref, { referenceName: 'Investing.com' }) });
+        } catch (e) {
+          return send(res, 502, { error: (e as Error).message });
+        }
+      }
+      if (!/^[A-Z0-9&-]{1,20}\.NS$/.test(symbol)) return send(res, 400, { error: 'symbol must be an NSE stock (e.g. TCS.NS) or an Indian index Glintick reads from Investing.com (e.g. ^NSEI)' });
       try {
         const [yahoo, ref] = await Promise.all([fetchCandles(symbol, '6mo').then((r) => r.candles), equityPanditHistory(symbol)]);
         if (!ref.length) return send(res, 404, { error: `EquityPandit has no history page for ${symbol}` });
