@@ -45,7 +45,7 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit && tsc --noEmit -p server",
-    "test": "node --import ./tests/register.mjs --test --experimental-strip-types tests/*.test.ts",
+    "test": "node --import ./tests/register.mjs --test --test-concurrency=2 --experimental-strip-types tests/*.test.ts",
     "web:proxy": "npm run server",
     "server": "node --import ./tests/register.mjs --experimental-strip-types --no-warnings server/index.ts",
     "mcp": "node --import ./tests/register.mjs --experimental-strip-types --no-warnings server/mcp.ts",
