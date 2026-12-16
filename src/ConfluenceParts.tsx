@@ -7,6 +7,7 @@ import type { ConfluenceHistory } from './confluence/history';
 import { RESEARCH_CREDIT } from './credits';
 import type { Narrative } from './confluence/narrative';
 import { SCORECARD, scorecardSentence } from './confluence/scorecard';
+import type { TimeframeAlignment } from './confluence/timeframes';
 import type { Coherence, Direction } from './confluence/types';
 import { haptic } from './haptics';
 import { C, Press, T, TextButton, num, s } from './ui';
@@ -221,6 +222,29 @@ export function ResonanceLanes({ history, width }: { history: ConfluenceHistory;
         </View>
       ))}
       <Text style={[s.faint, { marginTop: 2, lineHeight: 16 }]}>Green bullish, red bearish, grey neutral; stronger readings are brighter. The last row is how many streams leaned the session&apos;s way.</Text>
+    </View>
+  );
+}
+
+// ------------------------------------------------------------------ timeframe alignment
+const TF_COLOR = { up: C.up, down: C.down, mixed: C.faint } as const;
+const TF_MARK = { up: '▲', down: '▼', mixed: '◆' } as const;
+
+/** Daily · weekly · monthly trend chips and the agreement sentence. */
+export function TimeframeStrip({ tf, compact }: { tf: TimeframeAlignment; compact?: boolean }) {
+  if (!tf.readings.length) return null;
+  return (
+    <View accessible accessibilityLabel={`Timeframes: ${tf.readings.map((r) => `${r.timeframe} ${r.direction}, ${r.detail}`).join('. ')}. ${tf.sentence}`}>
+      <View style={[s.row, { gap: 6, flexWrap: 'wrap' }]}>
+        {tf.readings.map((r) => (
+          <View key={r.timeframe} style={[s.row, { gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4, borderWidth: 1, borderColor: C.lineStrong }]}>
+            <Text style={[num, { color: TF_COLOR[r.direction], fontSize: T.caption }]}>{TF_MARK[r.direction]}</Text>
+            <Text style={[num, { color: C.text, fontSize: T.caption }]}>{r.timeframe}</Text>
+          </View>
+        ))}
+      </View>
+      <Text style={[s.dim, { lineHeight: 18, marginTop: 4 }]}>{tf.sentence}</Text>
+      {compact ? null : tf.readings.map((r) => <Text key={r.timeframe} style={[s.faint, { lineHeight: 16 }]}>{`${r.timeframe[0].toUpperCase()}${r.timeframe.slice(1)}: ${r.detail}.`}</Text>)}
     </View>
   );
 }
