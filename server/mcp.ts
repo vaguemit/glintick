@@ -33,6 +33,7 @@ const { scanConfluence } = await import('../src/confluence/scan.ts');
 const { breadthHistory } = await import('../src/breadthHistory.ts');
 const { INVESTING_IDS, equityPanditHistory, investingHistory } = await import('./history-sources.ts');
 const { compareCloses } = await import('../src/dataCheck.ts');
+const { volCone } = await import('../src/volCone.ts');
 type ConfluenceHistory = import('../src/confluence/history.ts').ConfluenceHistory;
 
 const SERVER_URL = (process.env.GLINTICK_SERVER_URL ?? '').trim().replace(/\/+$/, '');
@@ -496,6 +497,33 @@ Use for "is the rally broad?", "how many Nifty stocks are above their 200-day av
           '|---|---|---|---|---|---|',
           ...rows.map((p) => `| ${p.date} | ${pc(p.above50)} | ${pc(p.above200)} | ${p.advancing} | ${p.declining} | ${p.adLine} |`),
           `\n_${NOT_ADVICE}_`,
+        ].join('\n'),
+      );
+    },
+  );
+
+  server.registerTool(
+    'glintick_volatility',
+    {
+      title: 'Volatility cone',
+      description: `How volatile a stock is now compared with its own past: annualised realised volatility over 10, 20, 60 and 120 sessions, each against its range (lowest, middle half, median, highest) and percentile over the last two years.
+Use for "is INFY unusually volatile?", "how calm is the market?", or before sizing a position. ${NOT_ADVICE}`,
+      inputSchema: z.strictObject({ symbol: SYMBOL, response_format: FORMAT }),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    async ({ symbol, response_format }) => {
+      const sym = norm(symbol);
+      const candles = (await indexHistory(sym, 2)) ?? (await timeout(fetchCandles(sym, '2y'), 20_000, `Fetching ${sym}`)).candles;
+      if (!candles.length) throw unknownSymbol(sym);
+      const cone = volCone(candles);
+      return reply(response_format, { symbol: sym, ...cone }, () =>
+        [
+          `## Volatility cone: ${sym}`,
+          `\n${cone.sentence}`,
+          '\n| window | now | percentile | lowest | middle half | median | highest |',
+          '|---|---|---|---|---|---|---|',
+          ...cone.rows.map((r) => `| ${r.window} days | ${r.now}% | ${r.percentile}th | ${r.min}% | ${r.p25}–${r.p75}% | ${r.median}% | ${r.max}% |`),
+          '\nAnnualised realised volatility of daily closes.',
         ].join('\n'),
       );
     },
