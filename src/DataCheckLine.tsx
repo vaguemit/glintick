@@ -1,13 +1,14 @@
-// One line under the Confluence reading for NSE stocks: do Yahoo's recent closes (what the app
-// shows) agree with EquityPandit's? Needs the Glintick server (or the browser preview's local one).
+// One line under the Confluence reading: do Yahoo's recent closes (what the app shows) agree with a
+// second source? EquityPandit for NSE stocks, Investing.com for Indian indices. Needs the Glintick server.
 import React, { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
+import { SERVER_HISTORY_INDICES } from './market';
 import { indexHistoryAvailable, fetchDataCheck } from './server';
 import { C, Icon, T, s } from './ui';
 
 export function DataCheckLine({ symbol, mono }: { symbol: string; mono?: boolean }) {
   const [res, setRes] = useState<{ key: string; verdict: string; sentence: string } | null>(null);
-  const eligible = /\.NS$/i.test(symbol) && indexHistoryAvailable();
+  const eligible = (/\.NS$/i.test(symbol) || (SERVER_HISTORY_INDICES as readonly string[]).includes(symbol)) && indexHistoryAvailable();
   useEffect(() => {
     if (!eligible) return;
     let live = true;
