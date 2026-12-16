@@ -3,9 +3,10 @@ import { trendStream } from './confluence/streams';
 import { last, pulseScore, relVolume, rsi, sma } from './indicators';
 import { stockReport } from './report';
 import { volCone } from './volCone';
+import { streaks } from './streaks';
 
 export type SimpleField = 'last' | 'open' | 'high' | 'low' | 'prevClose' | 'change' | 'changePct' | 'volume';
-export type TechField = 'relVolume' | 'rsi14' | 'pulseScore' | 'sma50Pct' | 'sma200Pct' | 'trendScore' | 'vol20Pct';
+export type TechField = 'relVolume' | 'rsi14' | 'pulseScore' | 'sma50Pct' | 'sma200Pct' | 'trendScore' | 'vol20Pct' | 'streak' | 'fromPeakPct';
 export type Field = SimpleField | TechField;
 export type Op = 'above' | 'below';
 
@@ -51,12 +52,14 @@ export const FIELDS: { key: Field; label: string; kind: 'price' | 'technical'; u
   { key: 'sma200Pct', label: 'vs SMA 200 (%)', kind: 'technical', unit: '%' },
   { key: 'trendScore', label: 'Trend reading (−100…100)', kind: 'technical' },
   { key: 'vol20Pct', label: 'Volatility percentile', kind: 'technical' },
+  { key: 'streak', label: 'Days in a row (+ up, − down)', kind: 'technical' },
+  { key: 'fromPeakPct', label: 'From 1-year peak', kind: 'technical', unit: '%' },
 ];
 
-const TECH_FIELDS = new Set<Field>(['relVolume', 'rsi14', 'pulseScore', 'sma50Pct', 'sma200Pct', 'trendScore', 'vol20Pct']);
+const TECH_FIELDS = new Set<Field>(['relVolume', 'rsi14', 'pulseScore', 'sma50Pct', 'sma200Pct', 'trendScore', 'vol20Pct', 'streak', 'fromPeakPct']);
 const PRICE_LINE_FIELDS = new Set<Field>(['last', 'open', 'high', 'low']);
 /** Fields that need about a year of daily candles. */
-const CANDLE_FIELDS = new Set<Field>(['rsi14', 'pulseScore', 'sma50Pct', 'sma200Pct', 'trendScore', 'vol20Pct']);
+const CANDLE_FIELDS = new Set<Field>(['rsi14', 'pulseScore', 'sma50Pct', 'sma200Pct', 'trendScore', 'vol20Pct', 'streak', 'fromPeakPct']);
 
 export const isTechnicalField = (f: Field) => TECH_FIELDS.has(f);
 export const fieldMeta = (f: Field) => FIELDS.find((x) => x.key === f) ?? FIELDS[0];
@@ -136,6 +139,18 @@ export function resolveMetric(field: Field, ctx: EvalContext): number | undefine
       // Where today's 20-day volatility sits among the past year's, 0–100.
       if (!ctx.candles) return undefined;
       return volCone(ctx.candles, [20]).rows[0]?.percentile;
+    }
+    case 'streak': {
+      // Consecutive higher (+) or lower (−) closes, counted on finished sessions.
+      const st = ctx.candles ? streaks(ctx.candles) : undefined;
+      if (!st) return undefined;
+      return st.current.dir === 'up' ? st.current.length : st.current.dir === 'down' ? -st.current.length : 0;
+    }
+    case 'fromPeakPct': {
+      // How far the live price is below the highest close of the past year (0 at a new high).
+      if (price == null || !ctx.candles || ctx.candles.length < 20) return undefined;
+      const peak = Math.max(price, ...ctx.candles.map((c) => c.c));
+      return (price / peak - 1) * 100;
     }
     case 'pulseScore': {
       if (price == null || !ctx.candles || ctx.candles.length < 30) return undefined;
