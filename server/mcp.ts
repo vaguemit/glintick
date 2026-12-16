@@ -572,10 +572,10 @@ Use for "how diversified are TCS, INFY and HDFCBANK?", "does gold move against t
     'glintick_data_check',
     {
       title: 'Price data check',
-      description: `Checks an NSE stock's recent daily closes from Yahoo (the source Glintick shows) against EquityPandit's, date by date, and says whether they match, differ by a steady factor (usually a corporate-action adjustment), or differ on particular days (a data error in one of them).
-Use before relying on a recent price move, or when a move looks wrong. NSE stocks only (symbols ending .NS).`,
+      description: `Checks recent daily closes from Yahoo (the source Glintick shows) against a second source, date by date: EquityPandit for NSE stocks, Investing.com for the Indian indices Glintick reads from it (${Object.keys(INVESTING_IDS).join(', ')}). Says whether they match, differ by a steady factor (usually a corporate-action adjustment, or a different index under the same name), or differ on particular days (a data error in one of them).
+Use before relying on a recent price move, or when a move looks wrong.`,
       inputSchema: z.strictObject({
-        symbol: z.string().regex(/^[A-Za-z0-9&-]{1,20}\.NS$/i, 'An NSE symbol such as TCS.NS').describe('NSE stock, e.g. TCS.NS'),
+        symbol: z.string().regex(/^([A-Za-z0-9&-]{1,20}\.NS|\^[A-Za-z]{2,12})$/i, 'An NSE symbol such as TCS.NS, or an index such as ^NSEI').describe('NSE stock (TCS.NS) or Indian index (^NSEI)'),
         days: z.number().int().min(5).max(120).default(20).describe('How many recent sessions to compare'),
         response_format: FORMAT,
       }),
@@ -583,15 +583,21 @@ Use before relying on a recent price move, or when a move looks wrong. NSE stock
     },
     async ({ symbol, days, response_format }) => {
       const sym = norm(symbol);
-      const [yahoo, ref] = await Promise.all([timeout(fetchCandles(sym, '1y'), 20_000, `Fetching ${sym}`).then((r) => r.candles), timeout(equityPanditHistory(sym), 60_000, 'EquityPandit')]);
-      if (!ref.length) throw new Error(`EquityPandit has no history page for ${sym}.`);
-      const c = compareCloses(yahoo, ref, { days });
-      return reply(response_format, { symbol: sym, primary: 'Yahoo', reference: 'EquityPandit', ...c }, () =>
+      const isIndex = sym.startsWith('^');
+      if (isIndex && !INVESTING_IDS[sym]) throw new Error(`No second source for ${sym}. Indices checked: ${Object.keys(INVESTING_IDS).join(', ')}.`);
+      const refName = isIndex ? 'Investing.com' : 'EquityPandit';
+      const [yahoo, ref] = await Promise.all([
+        timeout(fetchCandles(sym, '1y'), 20_000, `Fetching ${sym}`).then((r) => r.candles),
+        timeout(isIndex ? investingHistory(sym, 1) : equityPanditHistory(sym), 60_000, refName),
+      ]);
+      if (!ref.length) throw new Error(`${refName} has no history for ${sym}.`);
+      const c = compareCloses(yahoo, ref, { days, referenceName: refName });
+      return reply(response_format, { symbol: sym, primary: 'Yahoo', reference: refName, ...c }, () =>
         [
           `## Price check: ${sym}`,
           `\n**${c.verdict}**: ${c.sentence}`,
-          c.differing.length ? `\n| date | Yahoo | EquityPandit | difference |\n|---|---|---|---|\n${c.differing.map((d) => `| ${d.date} | ${n2(d.primary)} | ${n2(d.reference)} | ${d.pct > 0 ? '+' : ''}${d.pct}% |`).join('\n')}` : '',
-          '\nEquityPandit data is used with permission.',
+          c.differing.length ? `\n| date | Yahoo | ${refName} | difference |\n|---|---|---|---|\n${c.differing.map((d) => `| ${d.date} | ${n2(d.primary)} | ${n2(d.reference)} | ${d.pct > 0 ? '+' : ''}${d.pct}% |`).join('\n')}` : '',
+          `\n${refName} data is used with permission.`,
         ].filter(Boolean).join('\n'),
       );
     },

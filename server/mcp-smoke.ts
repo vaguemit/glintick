@@ -77,6 +77,9 @@ assert.ok(!r.isError && /India VIX and the next 20 sessions/.test(text(r)) && /\
 r = await call('glintick_return_distribution', { symbol: 'SBIN.NS' }, 900);
 assert.ok(!r.isError && /Daily moves: SBIN\.NS/.test(text(r)) && /beyond 3σ/.test(text(r)), 'distribution should compare with a bell curve');
 
+r = await call('glintick_data_check', { symbol: '^NSEI' }, 600);
+assert.ok(!r.isError && /Price check: \^NSEI/.test(text(r)) && /Investing\.com/.test(text(r)), 'data check should compare an index with Investing.com');
+
 r = await call('glintick_breadth_history', { sessions: 40 }, 1200);
 assert.ok(!r.isError && /above 50-day/.test(text(r)) && /members are above/.test(text(r)), 'breadth history should report the shares');
 
