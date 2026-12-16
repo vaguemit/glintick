@@ -33,6 +33,7 @@ const { evaluateAlert, alertNeedsCandles, describe } = await import('../src/aler
 const { AngelFeed, isIndianSymbol } = await import('./angel.ts');
 const { aiBriefing, aiEnabled } = await import('./briefing.ts');
 const { aiNarrative, parseFacts } = await import('./narrative.ts');
+const { INVESTING_IDS, investingHistory } = await import('./history-sources.ts');
 type Alert = import('../src/alertsEngine.ts').Alert;
 type Snapshot = import('../src/api.ts').Snapshot;
 type Candle = import('../src/api.ts').Candle;
@@ -98,6 +99,7 @@ const limits = {
   quotes: new RateLimiter(120, 30),
   devices: new RateLimiter(30, 10),
   stream: new RateLimiter(30, 10), // subscribe messages on the app socket
+  history: new RateLimiter(60, 20), // index history (cached a day, so mostly served from disk)
 };
 
 // ---------------------------------------------------------------- quotes
@@ -274,6 +276,7 @@ const server = http.createServer(async (req, res) => {
         ok: true,
         live: angel ? { provider: 'angel-one', error: angel.lastError || null } : null,
         ai: aiEnabled(),
+        indexHistory: true,
         devices: st.devices,
         alerts: st.activeAlerts,
         intervalMs: hub?.connected ? STREAM_TICK_MS : TICK_MS,
@@ -337,6 +340,21 @@ const server = http.createServer(async (req, res) => {
       if (limited(limits.quotes, who)) return;
       const symbols = (url.searchParams.get('symbols') ?? '').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 200);
       return send(res, 200, await liveQuotes(symbols));
+    }
+
+    // NSE index history from Investing.com (used with permission, credited in the app): 10 years
+    // of daily bars for the indices Yahoo covers badly (NIFTY FIN SERVICE has one day there).
+    if (url.pathname === '/indices/history' && req.method === 'GET') {
+      if (limited(limits.history, who)) return;
+      const symbol = (url.searchParams.get('symbol') ?? '').trim().toUpperCase();
+      const years = Math.min(10, Math.max(1, Math.round(Number(url.searchParams.get('years') ?? 2)) || 2));
+      if (!INVESTING_IDS[symbol]) return send(res, 400, { error: `symbol must be one of ${Object.keys(INVESTING_IDS).join(', ')}` });
+      try {
+        const candles = await investingHistory(symbol, years);
+        return send(res, 200, { symbol, source: 'Investing.com', candles });
+      } catch (e) {
+        return send(res, 502, { error: (e as Error).message });
+      }
     }
 
     const dev = url.pathname.match(/^\/devices\/([\w-]{8,64})$/);
