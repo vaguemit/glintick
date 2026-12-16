@@ -13,7 +13,6 @@
 // Known biases, reported with the results: the universe is TODAY's Nifty 50 (survivorship), and
 // closes are split-adjusted but not dividend-adjusted.
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { installYahooCookieJar } from './yahoo.ts';
 
@@ -27,6 +26,7 @@ const { breadthStream, combineStreams, globalStream, trendStream } = await impor
 const { SECTOR_INDEX, GLOBAL_SYMBOLS } = await import('../src/confluence/build.ts');
 const { INVESTING_IDS, SourceBlocked, equityPanditHistory, investingHistory, repairWithReference } = await import('./history-sources.ts');
 const { rangeCalibration } = await import('../src/confluence/calibration.ts');
+const { EVAL_CACHE, yahooDaily } = await import('./eval-data.ts');
 const { timeframeAlignment } = await import('../src/confluence/timeframes.ts');
 type Candle = import('../src/api.ts').Candle;
 type StreamReading = import('../src/confluence/types.ts').StreamReading;
@@ -41,41 +41,11 @@ const STEP = arg('step', 5);
 const HORIZONS = [5, 20, 60];
 const MAIN_H = 20;
 const LOOKBACK = 252; // the app reads one year of daily candles
-const CACHE = process.env.GLINTICK_EVAL_CACHE ?? join(homedir(), '.glintick', 'eval-cache');
+const CACHE = EVAL_CACHE;
 mkdirSync(CACHE, { recursive: true });
 
 // ------------------------------------------------------------------ data (cached on disk)
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-async function candles(symbol: string): Promise<Candle[]> {
-  const file = join(CACHE, `${symbol.replace(/[^A-Za-z0-9.&-]/g, '_')}-${YEARS}y.json`);
-  if (existsSync(file)) return JSON.parse(readFileSync(file, 'utf8'));
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=${YEARS}y`;
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try {
-      const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const r = (await res.json())?.chart?.result?.[0];
-      const q = r?.indicators?.quote?.[0] ?? {};
-      const out: Candle[] = [];
-      (r?.timestamp ?? []).forEach((t: number, i: number) => {
-        const c = q.close?.[i];
-        if (c == null || !(c > 0)) return;
-        const o = q.open?.[i] ?? c;
-        out.push({ t, o, h: q.high?.[i] ?? Math.max(o, c), l: q.low?.[i] ?? Math.min(o, c), c, v: q.volume?.[i] ?? 0 });
-      });
-      writeFileSync(file, JSON.stringify(out));
-      return out;
-    } catch (e) {
-      if (attempt === 2) {
-        console.error(`  ${symbol}: ${e instanceof Error ? e.message : e}`);
-        return [];
-      }
-      await sleep(1500 * (attempt + 1));
-    }
-  }
-  return [];
-}
+const candles = (symbol: string) => yahooDaily(symbol, YEARS, CACHE);
 
 async function sectors(symbols: string[]): Promise<Record<string, string | undefined>> {
   const file = join(CACHE, 'sectors.json');
