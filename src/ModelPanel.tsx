@@ -3,7 +3,7 @@
 import React from 'react';
 import { Text, View } from 'react-native';
 import { modelEligible, useModelReading } from './modelData';
-import { MODEL_RECORD, modelRecordSentence, tiltWords, type ModelReading } from './model/reading';
+import { MODEL_RECORD, horizonsSentence, modelRecordSentence, tiltWords, type ModelReading } from './model/reading';
 import { TRAINED } from './model/trained';
 import { C, Loading, Panel, num, s } from './ui';
 
@@ -53,7 +53,7 @@ export function ModelPanel({ symbol, width }: { symbol: string; width: number })
             <TiltBar tilt={r.tilt} width={width - 32} />
           </View>
           <ModelDrivers reading={r} />
-          <Text style={[s.dim, { lineHeight: 18, marginTop: 8 }]}>{modelRecordSentence(MODEL_RECORD)}</Text>
+          <Text style={[s.dim, { lineHeight: 18, marginTop: 8 }]}>{`${modelRecordSentence(MODEL_RECORD)} ${horizonsSentence()}`}</Text>
           <Text style={[s.faint, { marginTop: 6, lineHeight: 16 }]}>
             {`Trained ${TRAINED.trainedAt} on ${TRAINED.period.rows.toLocaleString('en-IN')} stock-days (${TRAINED.period.from} to ${TRAINED.period.to}): stock history from EquityPandit, Nifty 50 from Investing.com. Not investment advice.`}
           </Text>
