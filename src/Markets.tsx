@@ -6,6 +6,7 @@ import { GLOBAL_INDICES, INDIA_INDICES, INDIA_SECTORS, MACRO, NIFTY50, YAHOO_QUO
 import { Breadth, Heatmap } from './charts';
 import { NewsList } from './News';
 import { SectorRotationPanel } from './SectorRotation';
+import { BreadthHistoryPanel } from './BreadthPanel';
 import { Badge, C, Chart, Loading, Panel, Press, Seg, Status, num, s, tone } from './ui';
 import { useContentWidth } from './layout';
 
@@ -185,6 +186,8 @@ export default function Markets({ onOpen }: { onOpen: (sym: string) => void }) {
         )}
 
         <SectorRotationPanel width={width - 48} />
+
+        <BreadthHistoryPanel width={width - 48} />
 
         <Panel title="Heatmap · Nifty 50" right={<Text style={s.faint}>size = market cap</Text>}>
           {nifty.length ? <Heatmap snaps={nifty} width={width - 48} onPress={onOpen} /> : <Text style={s.dim}>Heatmap needs the batch quote feed, which didn&apos;t respond.</Text>}
