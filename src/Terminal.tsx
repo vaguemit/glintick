@@ -15,6 +15,8 @@ import { pickSearchHit } from './market';
 import { useSectorRotation } from './rotationData';
 import { RotationList, RotationMap } from './SectorRotation';
 import { DataCheckLine } from './DataCheckLine';
+import { useModelReading } from './modelData';
+import { MODEL_RECORD } from './model/reading';
 import { loadMarketBrief } from './MarketBriefPanel';
 import type { Narrative } from './confluence/narrative';
 import { useAppStore } from './store';
@@ -105,6 +107,7 @@ export default function Terminal({ symbol, onSymbol, onExit }: { symbol: string;
   const [histW, setHistW] = useState(0);
   const [rotW, setRotW] = useState(0);
   const [vs, setVs] = useState<string | null>(null);
+  const model = useModelReading(symbol);
   const [marketLoaded, setMarketLoaded] = useState<{ key: string; status: 'done' | 'error'; n?: Narrative } | null>(null);
   useEffect(() => {
     if (symbol !== '^NSEI') return;
@@ -295,6 +298,24 @@ export default function Terminal({ symbol, onSymbol, onExit }: { symbol: string;
     </Box>
   ) : null;
 
+  const modelBox = model ? (
+    <Box title="LEARNED MODEL" right={`${model.horizon}D VS NIFTY 50`}>
+      <View style={[s.between, { paddingVertical: 2 }]}>
+        <Text style={[MONO, { color: C.dim, fontSize: T.caption }]}>MODEL SEES</Text>
+        <Text style={[num, { color: model.excessPct > 0 ? C.up : model.excessPct < 0 ? C.down : C.dim, fontSize: T.caption }]}>{`${model.excessPct >= 0 ? '+' : ''}${model.excessPct.toFixed(2)}%`}</Text>
+      </View>
+      {model.drivers.slice(0, 3).map((d) => (
+        <View key={d.feature} style={[s.between, { paddingVertical: 2 }]}>
+          <Text style={[MONO, { color: C.dim, fontSize: T.caption }]} numberOfLines={1}>{d.short.toUpperCase()}</Text>
+          <Text style={[num, { color: C.dim, fontSize: T.caption }]}>{`${d.z >= 0 ? '+' : ''}${d.z.toFixed(1)}σ ${d.contribution >= 0 ? '+' : ''}${d.contribution.toFixed(2)}%`}</Text>
+        </View>
+      ))}
+      <Text style={[MONO, { color: C.faint, fontSize: T.label, lineHeight: 15, marginTop: 6 }]}>
+        {`OUT OF SAMPLE: IC ${MODEL_RECORD.ic.toFixed(3)} (t ${MODEL_RECORD.icT.toFixed(1)}) OVER ${MODEL_RECORD.dates} DAYS${Math.abs(MODEL_RECORD.icT) < 2 ? ' · NO RELIABLE EDGE' : ''}. TRAINED ON EQUITYPANDIT + INVESTING.COM.`}
+      </Text>
+    </Box>
+  ) : null;
+
   const marketMode = symbol === '^NSEI';
   const brief = marketMode && market.status === 'done' && market.n ? (
     <Box title="MARKET BRIEF · CITED" right="RULES">
@@ -369,11 +390,11 @@ export default function Terminal({ symbol, onSymbol, onExit }: { symbol: string;
       </Box>
     ) : null;
 
-  const panes = [quote, confluence, compareBox, streams, history, rangeBox, rotationBox, summary, record].filter(Boolean) as React.ReactElement[];
+  const panes = [quote, confluence, compareBox, streams, history, rangeBox, modelBox, rotationBox, summary, record].filter(Boolean) as React.ReactElement[];
   // Column order: quote + confluence + streams | history + range | summary + track record.
   const columns: React.ReactElement[][] =
-    cols === 3 ? [[quote, confluence, compareBox, streams], [history, rangeBox, rotationBox], [summary, record]].map((c) => c.filter(Boolean) as React.ReactElement[])
-    : cols === 2 ? [[quote, confluence, compareBox, streams, rangeBox], [history, rotationBox, summary, record]].map((c) => c.filter(Boolean) as React.ReactElement[])
+    cols === 3 ? [[quote, confluence, compareBox, streams], [history, rangeBox, modelBox, rotationBox], [summary, record]].map((c) => c.filter(Boolean) as React.ReactElement[])
+    : cols === 2 ? [[quote, confluence, compareBox, streams, rangeBox], [history, modelBox, rotationBox, summary, record]].map((c) => c.filter(Boolean) as React.ReactElement[])
     : [panes];
 
   return (
