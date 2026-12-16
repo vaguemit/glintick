@@ -10,6 +10,7 @@ import { MarketBriefPanel } from './MarketBriefPanel';
 import { BreadthHistoryPanel } from './BreadthPanel';
 import { SeasonalityPanel } from './SeasonalityPanel';
 import { VixRegimePanel } from './VixRegimePanel';
+import { OffHighsPanel } from './OffHighsPanel';
 import { Badge, C, Chart, Loading, Panel, Press, Seg, Status, num, s, tone } from './ui';
 import { useContentWidth } from './layout';
 
@@ -197,6 +198,8 @@ export default function Markets({ onOpen }: { onOpen: (sym: string) => void }) {
         <SeasonalityPanel symbol="^NSEI" width={width - 48} title="Nifty by month" />
 
         <VixRegimePanel />
+
+        <OffHighsPanel onOpen={onOpen} />
 
         <Panel title="Heatmap · Nifty 50" right={<Text style={s.faint}>size = market cap</Text>}>
           {nifty.length ? <Heatmap snaps={nifty} width={width - 48} onPress={onOpen} /> : <Text style={s.dim}>Heatmap needs the batch quote feed, which didn&apos;t respond.</Text>}
