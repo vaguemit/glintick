@@ -224,3 +224,21 @@ test('confluence: the simulated range comes with its calibration on past dates',
   const off = await buildConfluence('TCS.NS', io, { now: NOW, backtest: false, simulate: false });
   assert.equal(off.calibration, undefined, 'no range, no calibration');
 });
+
+test('scan: ranks stocks by score, fetches shared data once, skips news, reports failures', async () => {
+  const { scanConfluence, sharedIO } = await import('../src/confluence/scan.ts');
+  const { io, calls } = fakeIO();
+  const res = await scanConfluence(['TCS.NS', 'AAPL', 'NOPE.NS'], io, { now: NOW });
+  assert.deepEqual(res.failed, ['NOPE.NS']);
+  assert.equal(res.rows.length, 2);
+  assert.ok(res.rows[0].score >= res.rows[1].score);
+  assert.equal(calls.news.length, 0, 'news is not searched in a scan');
+  assert.match(res.note, /news is not included/);
+  for (const row of res.rows) assert.ok(row.grade && row.of >= 1);
+
+  // The same daily history is requested once however many stocks need it.
+  const counts: Record<string, number> = {};
+  const shared = sharedIO({ ...io, daily: async (s) => ((counts[s] = (counts[s] ?? 0) + 1), io.daily(s)) });
+  await Promise.all([shared.daily('^NSEI'), shared.daily('^NSEI'), shared.daily('^NSEI')]);
+  assert.equal(counts['^NSEI'], 1);
+});
