@@ -83,6 +83,8 @@ export type MonteCarloResult = {
   /** Share of paths ending above the start price (0..1). */
   probAbove: number;
   method: 'bootstrap';
+  /** True when blocks were drawn only from days with volatility like today's. */
+  volMatched?: boolean;
   seed: number;
 };
 

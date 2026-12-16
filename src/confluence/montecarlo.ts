@@ -43,7 +43,7 @@ const round = (v: number, dp: number): number => {
  * Block-bootstrap Monte Carlo of the price `days` trading days ahead, built from the stock's own
  * daily log returns over the last `lookbackDays`. Returns null when fewer than 60 usable returns exist.
  */
-export function monteCarloRange(candles: Candle[], opts?: { days?: number; paths?: number; lookbackDays?: number; seed?: number }): MonteCarloResult | null {
+export function monteCarloRange(candles: Candle[], opts?: { days?: number; paths?: number; lookbackDays?: number; seed?: number; volMatch?: boolean }): MonteCarloResult | null {
   const days = clampInt(opts?.days, 30, 1, 250);
   const paths = clampInt(opts?.paths, 5000, 100, 20000);
   const lookback = clampInt(opts?.lookbackDays, 250, MIN_RETURNS, 5000);
@@ -68,6 +68,27 @@ export function monteCarloRange(candles: Candle[], opts?: { days?: number; paths
   }
   const start = recent[n];
 
+  // Volatility-matched draws: only start blocks on days whose trailing 20-day volatility was within
+  // ×0.67–×1.5 of today's, so a stressed market is simulated from stressed days (and calm from calm).
+  let starts: Int32Array | null = null;
+  if (opts?.volMatch && n >= 80) {
+    const sd = (from: number, to: number) => {
+      let m = 0;
+      for (let k = from; k < to; k++) m += rets[k];
+      m /= to - from;
+      let v = 0;
+      for (let k = from; k < to; k++) v += (rets[k] - m) ** 2;
+      return Math.sqrt(v / (to - from - 1));
+    };
+    const now = sd(n - 20, n);
+    const pick: number[] = [];
+    for (let i = 20; i < n; i++) {
+      const v = sd(i - 20, i);
+      if (v >= now * 0.67 && v <= now * 1.5) pick.push(i);
+    }
+    if (pick.length >= 30) starts = Int32Array.from(pick);
+  }
+
   const rand = mulberry32(seed);
   const finals = new Float64Array(paths);
   let above = 0;
@@ -75,7 +96,7 @@ export function monteCarloRange(candles: Candle[], opts?: { days?: number; paths
     let sum = 0;
     let left = days;
     while (left > 0) {
-      const from = Math.floor(rand() * n);
+      const from = starts ? starts[Math.floor(rand() * starts.length)] : Math.floor(rand() * n);
       const take = left < BLOCK ? left : BLOCK;
       for (let j = 0; j < take; j++) sum += rets[from + j];
       left -= take;
@@ -100,6 +121,7 @@ export function monteCarloRange(candles: Candle[], opts?: { days?: number; paths
     },
     probAbove: round(above / paths, 3),
     method: 'bootstrap',
+    ...(starts ? { volMatched: true } : {}),
     seed,
   };
 }

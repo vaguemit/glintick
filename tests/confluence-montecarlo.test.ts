@@ -157,3 +157,25 @@ test('rangeSentence works on a real simulation result', () => {
   const s = rangeSentence(r, 'INR');
   assert.match(s, /^In 90% of 5,000 simulated paths, the price ended between ₹[\d,]+\.\d\d and ₹[\d,]+\.\d\d after 30 trading days \(median ₹[\d,]+\.\d\d; \d+% ended higher\)\. Based on the past 250 days' moves; a range, not a forecast\.$/);
 });
+
+test('montecarlo: volatility matching draws from days like today', async () => {
+  const { monteCarloRange: mc } = await import('../src/confluence/montecarlo.ts');
+  // Seeded normal daily moves: calm ones with 0.3% volatility, wild ones with 3%.
+  let seed = 7;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const z = () => Math.sqrt(-2 * Math.log(rand())) * Math.cos(2 * Math.PI * rand());
+  const mk = (moves: number[]) => {
+    let c = 100;
+    return moves.map((m, i) => ({ t: i * 86_400, o: c, h: c, l: c, c: (c *= Math.exp(m)), v: 0 }));
+  };
+  const calmThenWild = mk([...Array.from({ length: 200 }, () => 0.003 * z()), ...Array.from({ length: 60 }, () => 0.03 * z())]);
+  const plain = mc(calmThenWild, { seed: 1 })!;
+  const matched = mc(calmThenWild, { seed: 1, volMatch: true })!;
+  const width = (r: NonNullable<typeof plain>) => r.percentiles.p95 / r.percentiles.p5;
+  assert.equal(matched.volMatched, true);
+  assert.equal(plain.volMatched, undefined);
+  assert.ok(width(matched) > width(plain) * 1.2, 'a stressed today widens the range');
+
+  const wildThenCalm = mk([...Array.from({ length: 60 }, () => 0.03 * z()), ...Array.from({ length: 200 }, () => 0.003 * z())]);
+  assert.ok(width(mc(wildThenCalm, { seed: 1, volMatch: true })!) < width(mc(wildThenCalm, { seed: 1 })!), 'a calm today narrows it');
+});
