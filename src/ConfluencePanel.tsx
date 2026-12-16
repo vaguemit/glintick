@@ -248,6 +248,7 @@ export function ConfluencePanel({ symbol }: { symbol: string }) {
             <View style={{ marginTop: 10 }}>
               <SectionTitle>Simulated 30-day range</SectionTitle>
               <Text style={[s.dim, { lineHeight: 18 }]}>{range}</Text>
+              {r.calibration ? <Text style={[s.faint, { lineHeight: 16, marginTop: 4 }]}>{r.calibration.sentence}</Text> : null}
             </View>
           ) : null}
           {r.backtest ? <Text style={[s.dim, { lineHeight: 18, marginTop: 8 }]}>{backtestSentence(r.backtest)}</Text> : null}
