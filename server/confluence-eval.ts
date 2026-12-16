@@ -3,6 +3,7 @@
 //
 //   npm run confluence:eval            (10 years, samples every 5 trading days)
 //   npm run confluence:eval -- --years 6 --step 5
+//   npm run confluence:eval -- --sources yahoo   (Yahoo only, as before the extra sources)
 //
 // No lookahead: every reading on day D uses only candles up to D's close. Global factors use the
 // last close BEFORE D (the US, FX and crude trade after India closes); Asia uses D itself (it closes
@@ -24,6 +25,7 @@ const { candleDate } = await import('../src/ruleTest.ts');
 const { classifyRegime, regimeStream } = await import('../src/confluence/regime.ts');
 const { breadthStream, combineStreams, globalStream, trendStream } = await import('../src/confluence/streams.ts');
 const { SECTOR_INDEX, GLOBAL_SYMBOLS } = await import('../src/confluence/build.ts');
+const { INVESTING_IDS, SourceBlocked, equityPanditHistory, investingHistory, repairWithReference } = await import('./history-sources.ts');
 type Candle = import('../src/api.ts').Candle;
 type StreamReading = import('../src/confluence/types.ts').StreamReading;
 
@@ -146,8 +148,46 @@ console.log(`Glintick Confluence evaluation: Nifty 50, ${YEARS} years, every ${S
 const sectorSyms = [...new Set(Object.values(SECTOR_INDEX).map((x) => x.symbol))];
 const others = ['^NSEI', '^INDIAVIX', ...sectorSyms, ...GLOBAL_SYMBOLS];
 const data: Record<string, Series> = {};
+// Index history from Investing.com and stock prices repaired against EquityPandit (both used with
+// the sites' permission, credited in the app), unless --sources yahoo. A refusal from either site
+// switches that site off for the rest of the run; Yahoo is the fallback.
+const useExtra = !process.argv.includes('yahoo');
+let investingOn = useExtra;
+let panditOn = useExtra;
+const sourceOf: Record<string, string> = {};
+const repairs: Record<string, string[]> = {};
+const noPandit: string[] = [];
 for (const s of [...others, ...NIFTY50]) {
-  data[s] = series(await candles(s));
+  let cs = await candles(s);
+  sourceOf[s] = 'Yahoo';
+  if (investingOn && INVESTING_IDS[s]) {
+    try {
+      const inv = await investingHistory(s, YEARS);
+      if (inv.length > 300 && inv.length >= cs.length * 0.9) {
+        cs = inv;
+        sourceOf[s] = 'Investing.com';
+      }
+    } catch (e) {
+      console.error(`\n  ${s}: ${e instanceof Error ? e.message : e}`);
+      if (e instanceof SourceBlocked) investingOn = false;
+    }
+  }
+  if (panditOn && NIFTY50.includes(s)) {
+    try {
+      const ref = await equityPanditHistory(s);
+      if (ref.length) {
+        const fixed = repairWithReference(cs, ref);
+        cs = fixed.candles;
+        repairs[s] = fixed.repaired;
+        sourceOf[s] = `Yahoo, checked against EquityPandit on ${fixed.overlap} days`;
+      } else noPandit.push(s);
+    } catch (e) {
+      noPandit.push(s);
+      console.error(`\n  ${s}: ${e instanceof Error ? e.message : e}`);
+      if (e instanceof SourceBlocked) panditOn = false;
+    }
+  }
+  data[s] = series(cs);
   process.stdout.write('.');
 }
 console.log();
@@ -268,6 +308,17 @@ const H = MAIN_H;
 const nonOverlap = Math.max(1, Math.round(H / STEP)); // every k-th sample date has no overlapping windows
 console.log(`\n${rows.length} readings: ${universe.length} stocks on ${dates.length} dates, ${dates[0]} to ${dates[dates.length - 1]}.`);
 console.log(`News sentiment is not replayed: scores below use trend, market regime, breadth & sector and global backdrop.\n`);
+
+console.log('## Data sources');
+for (const s of others) if (sourceOf[s]) console.log(`  ${s.padEnd(11)} ${sourceOf[s]}, ${data[s].dates.length} days from ${data[s].dates[0] ?? '-'}`);
+const repairedList = Object.entries(repairs).filter(([, d]) => d.length);
+const checked = Object.keys(repairs).length;
+if (useExtra) {
+  console.log(`  Stocks: Yahoo (adjusted for splits and demergers), ${checked} of ${NIFTY50.length} checked against EquityPandit's last ~5 years; ${repairedList.reduce((a, [, d]) => a + d.length, 0)} bad days repaired in ${repairedList.length} stocks.`);
+  for (const [sym, d] of repairedList) console.log(`    ${sym}: ${d.slice(0, 6).join(', ')}${d.length > 6 ? ` and ${d.length - 6} more` : ''}`);
+  if (noPandit.length) console.log(`  Not on EquityPandit (Yahoo only): ${noPandit.join(', ')}`);
+} else console.log('  Yahoo only (--sources yahoo).');
+console.log();
 
 const allFwd = rows.map((r) => r.fwd[H]);
 console.log(`Baseline: any stock, any date: ${H}-day return ${pct(mean(allFwd))}, up ${f((allFwd.filter((x) => x > 0).length / allFwd.length) * 100, 0)}% of the time.\n`);
