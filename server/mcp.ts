@@ -36,6 +36,9 @@ const { compareCloses } = await import('../src/dataCheck.ts');
 const { volCone } = await import('../src/volCone.ts');
 const { correlationMatrix } = await import('../src/correlation.ts');
 const { marketBrief } = await import('../src/marketBrief.ts');
+const { MODEL_RECORD, modelReading, modelRecordSentence, tiltWords } = await import('../src/model/reading.ts');
+const { rankByModel } = await import('../src/model/rank.ts');
+const { TRAINED } = await import('../src/model/trained.ts');
 type ConfluenceHistory = import('../src/confluence/history.ts').ConfluenceHistory;
 
 const SERVER_URL = (process.env.GLINTICK_SERVER_URL ?? '').trim().replace(/\/+$/, '');
@@ -977,6 +980,59 @@ Use glintick_paper_portfolio to see holdings and P&L.`,
     async ({ inr_cash, usd_cash }) => {
       paper.reset({ INR: inr_cash, USD: usd_cash });
       return { content: [{ type: 'text' as const, text: `Paper account reset: ${money(inr_cash, 'INR')} and ${money(usd_cash, 'USD')}, no positions.` }] };
+    },
+  );
+
+  server.registerTool(
+    'glintick_model',
+    {
+      title: 'Learned model (trained on EquityPandit and Investing.com history)',
+      description: `Glintick's trained model: a ridge regression on 13 price and volume features, trained on EquityPandit's daily history for the Nifty 50 and Investing.com's Nifty 50 index, that ranks stocks by expected 20-day return relative to the Nifty 50 average.
+With a symbol: that stock's reading and the four features that drove it. Without: the whole Nifty 50 ranked (top and bottom).
+Every answer carries the model's walk-forward out-of-sample record, which so far shows no reliable edge: present readings as descriptions, not forecasts. ${NOT_ADVICE}`,
+      inputSchema: z.strictObject({ symbol: SYMBOL.optional(), limit: z.number().int().min(3).max(25).default(10).describe('How many at each end of the ranking'), response_format: FORMAT }),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    async ({ symbol, limit, response_format }) => {
+      const record = modelRecordSentence(MODEL_RECORD);
+      const credit = `Trained ${TRAINED.trainedAt} on ${TRAINED.period.rows} stock-days (${TRAINED.period.from} to ${TRAINED.period.to}); stock history from EquityPandit, Nifty 50 from Investing.com.`;
+      const index = (await indexHistory('^NSEI', 2)) ?? (await timeout(fetchCandles('^NSEI', '2y'), 20_000, 'Fetching the Nifty 50')).candles;
+      if (symbol) {
+        const sym = norm(symbol);
+        const { candles } = await timeout(fetchCandles(sym, '2y'), 20_000, `Fetching ${sym}`);
+        if (!candles.length) throw unknownSymbol(sym);
+        const r = modelReading(candles, index);
+        if (!r) throw new Error(`${sym} needs about a year of daily history for the model.`);
+        return reply(response_format, { symbol: sym, ...r, record: MODEL_RECORD, recordSentence: record }, () =>
+          [
+            `## Learned model: ${sym}`,
+            `\nThe model ${tiltWords(r.tilt)}: ${pctS(r.excessPct)} vs the Nifty 50 average over ${r.horizon} days, as it sees it.`,
+            '\n| feature | vs Nifty 50 | adds |',
+            '|---|---|---|',
+            ...r.drivers.slice(0, 4).map((d) => `| ${d.label} | ${d.z >= 0 ? '+' : ''}${d.z.toFixed(1)} sd | ${pctS(d.contribution)} |`),
+            `\n${record}`,
+            `\n${credit} ${NOT_ADVICE}`,
+          ].join('\n'),
+        );
+      }
+      const series = Object.fromEntries(
+        await Promise.all(NIFTY50.map(async (s) => [s, await timeout(fetchCandles(s, '2y'), 20_000, `Fetching ${s}`).then((x) => x.candles).catch(() => [] as Candle[])] as const)),
+      );
+      const ranked = rankByModel(series, index);
+      if (!ranked.length) throw new Error('Could not load enough Nifty 50 history to rank.');
+      const row = (x: (typeof ranked)[number]) => `| ${x.rank} | ${x.symbol} | ${pctS(x.excessPct)} | ${x.topDriver} |`;
+      return reply(response_format, { ranked, record: MODEL_RECORD, recordSentence: record }, () =>
+        [
+          `## Learned model: Nifty 50 ranked (${ranked.length} stocks)`,
+          '\n| # | symbol | model vs average, 20 days | main driver |',
+          '|---|---|---|---|',
+          ...ranked.slice(0, limit).map(row),
+          ranked.length > 2 * limit ? '| … | | | |' : '',
+          ...ranked.slice(Math.max(limit, ranked.length - limit)).map(row),
+          `\n${record}`,
+          `\n${credit} ${NOT_ADVICE}`,
+        ].filter(Boolean).join('\n'),
+      );
     },
   );
 
