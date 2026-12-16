@@ -53,6 +53,12 @@ No single free API covers everything. Glintick combines:
 - **Angel One SmartAPI** (free with an account): real-time NSE/BSE quotes. Alternatives: Upstox API (free with an account, daily browser login), Zerodha Kite Connect (₹500/mo for market data), Dhan Data API (~₹499/mo).
 - **Google News RSS** (no key): headlines.
 
+Research data for the Confluence track record (`npm run confluence:eval`), used with permission and credited in the app (Account → Data sources):
+- **[EquityPandit](https://www.equitypandit.com)**: about 5 years of daily NSE stock prices, used to check Yahoo's history and repair its bad days (Yahoo sometimes repeats the previous close; 60 such days were fixed).
+- **[Investing.com](https://in.investing.com)**: 10 years of NSE index levels and India VIX, including NIFTY FIN SERVICE, which Yahoo lacks.
+
+The importer (`server/history-sources.ts`) is polite: one request every 2 seconds, results cached for a day, an identifying user agent, and it stops if a site refuses or challenges a request. `npm run confluence:eval -- --sources yahoo` reruns with Yahoo only.
+
 ## Use Glintick from Claude (MCP server)
 `server/mcp.ts` is an MCP server, so Claude (Desktop or Claude Code) can use Glintick's data and maths. Ask things like *"How's the Indian market today?"*, *"Analyse TCS"*, *"How did HDFC Bank do after RSI fell below 30?"*, *"I have ₹5 lakh, want to risk 1%, buying Reliance at 1280 with a stop at 1240: size it and check it"*, or *"Paper-buy 10 Infosys"*.
 
