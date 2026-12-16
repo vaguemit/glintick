@@ -83,3 +83,22 @@ test('triggers: Confluence trend reading and volatility percentile', async () =>
   assert.equal(alertNeedsCandles(alert), true);
   assert.equal(evaluateAlert(alert, { snapshot, candles }).fired, true);
 });
+
+test('triggers: days in a row and distance from the 1-year peak', async () => {
+  const { resolveMetric, alertNeedsCandles, evaluateAlert, fieldLabel } = await import('../src/alertsEngine.ts');
+  // 40 rising sessions to 140, then four lower closes.
+  const closes = [...Array.from({ length: 40 }, (_, i) => 100 + i), 138, 135, 130, 126];
+  const candles = closes.map((c, i) => ({ t: 1_700_000_000 + i * 86_400, o: c, h: c, l: c, c, v: 1000 }));
+  const snapshot = { symbol: 'X.NS', name: 'X', exchange: 'NSE', currency: 'INR', type: 'EQUITY', price: 126, change: 0, changePct: 0, marketState: 'CLOSED', time: Date.now() };
+  assert.equal(resolveMetric('streak', { snapshot, candles }), -4);
+  const fromPeak = resolveMetric('fromPeakPct', { snapshot, candles })!;
+  assert.ok(Math.abs(fromPeak - (126 / 139 - 1) * 100) < 1e-9);
+  // A live price above every close is a new high: 0.
+  assert.equal(resolveMetric('fromPeakPct', { snapshot: { ...snapshot, price: 150 }, candles }), 0);
+  assert.equal(resolveMetric('streak', { snapshot }), undefined);
+  assert.equal(fieldLabel('fromPeakPct'), 'From 1-year peak');
+
+  const alert = { id: 'b', symbol: 'X.NS', field: 'streak', op: 'below', value: -3, active: true, createdAt: 0 } as Parameters<typeof alertNeedsCandles>[0];
+  assert.equal(alertNeedsCandles(alert), true);
+  assert.equal(evaluateAlert(alert, { snapshot, candles }).fired, true);
+});
