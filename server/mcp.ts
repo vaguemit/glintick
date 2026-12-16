@@ -29,6 +29,7 @@ const { loadConfluenceHistory } = await import('../src/confluence/history.ts');
 const { ruleNarrative } = await import('../src/confluence/narrative.ts');
 const { scorecardSentence } = await import('../src/confluence/scorecard.ts');
 const { sectorRotation, rotationSentence } = await import('../src/rotation.ts');
+const { scanConfluence } = await import('../src/confluence/scan.ts');
 const { INVESTING_IDS, investingHistory } = await import('./history-sources.ts');
 type ConfluenceHistory = import('../src/confluence/history.ts').ConfluenceHistory;
 
@@ -423,6 +424,43 @@ Use for "is everything lining up for Infosys?", "do the signals agree on TCS?", 
       const narrative = ruleNarrative(r, hist);
       const data = { ...r, ...(hist ? { history: hist } : {}), narrative, trackRecord: scorecardSentence() };
       return reply(response_format, data as unknown as Record<string, unknown>, () => confluenceMarkdown(r, hist));
+    },
+  );
+
+  server.registerTool(
+    'glintick_confluence_scan',
+    {
+      title: 'Confluence scan',
+      description: `Confluence readings for every Nifty 50 stock (or a list you give), sorted by score: direction, how many streams agree, coherence grade and the daily/weekly/monthly trend.
+Use for "which Nifty stocks have the most signals lining up?", "rank my watchlist by Confluence". News is not included in the scan (one search per stock is too many); use glintick_confluence on a single stock for the full five-stream reading.
+In a 10-year test the score did NOT predict returns: present the ranking as a description of today, never as picks. ${NOT_ADVICE}`,
+      inputSchema: z.strictObject({
+        symbols: z.array(SYMBOL).min(1).max(60).optional().describe('Stocks to scan; default: the Nifty 50'),
+        limit: z.number().int().min(1).max(60).default(15).describe('How many rows to show, highest score first'),
+        response_format: FORMAT,
+      }),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    async ({ symbols, limit, response_format }) => {
+      const list = (symbols?.length ? symbols.map(norm) : [...NIFTY50]).slice(0, 60);
+      const res = await scanConfluence(list, confluenceIO(), { concurrency: 4 });
+      if (!res.rows.length) throw new Error('Could not read any of those stocks right now. Check the symbols or try again in a moment.');
+      const shown = res.rows.slice(0, limit);
+      const bottom = res.rows.length > limit ? res.rows.slice(-Math.min(5, res.rows.length - limit)) : [];
+      const line = (r: (typeof res.rows)[number], i: number) => `| ${i} | ${r.symbol} | ${r.score} | ${r.direction} (${r.aligned}/${r.of}) | ${r.grade} | ${r.timeframes ?? '—'} | ${pctS(r.changePct)} |`;
+      return reply(response_format, { rows: res.rows, failed: res.failed, note: res.note, trackRecord: scorecardSentence() }, () =>
+        [
+          `## Confluence scan: ${res.rows.length} stocks`,
+          '\n| # | symbol | score | reading | coherence | timeframes | today |',
+          '|---|---|---|---|---|---|---|',
+          ...shown.map((r, i) => line(r, i + 1)),
+          bottom.length ? `\nLowest:\n\n| # | symbol | score | reading | coherence | timeframes | today |\n|---|---|---|---|---|---|---|\n${bottom.map((r) => line(r, res.rows.indexOf(r) + 1)).join('\n')}` : '',
+          res.failed.length ? `\nNot read: ${res.failed.join(', ')}.` : '',
+          `\n${res.note}`,
+          `\n**Track record:** ${scorecardSentence()}`,
+          `\n_${NOT_ADVICE}_`,
+        ].filter(Boolean).join('\n'),
+      );
     },
   );
 
