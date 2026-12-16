@@ -1,7 +1,7 @@
 // Parsing EquityPandit and Investing.com history, and repairing bad Yahoo bars against EquityPandit.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { equityPanditName, parseEquityPandit, parseInvesting, repairWithReference } from '../server/history-sources.ts';
+import { adjustForSplits, equityPanditName, parseEquityPandit, parseInvesting, repairWithReference } from '../server/history-sources.ts';
 import { DATA_CREDITS, RESEARCH_CREDIT } from '../src/credits.ts';
 import { candleDate } from '../src/ruleTest.ts';
 import type { Candle } from '../src/api.ts';
@@ -75,4 +75,27 @@ test('server and app agree on which indices come from Investing.com', async () =
   const { INVESTING_IDS } = await import('../server/history-sources.ts');
   const { SERVER_HISTORY_INDICES } = await import('../src/market.ts');
   assert.deepEqual([...SERVER_HISTORY_INDICES].sort(), Object.keys(INVESTING_IDS).sort());
+});
+
+test('adjustForSplits: a 1:2 split in raw prices is scaled to the adjusted basis, volume doubled', () => {
+  const day = (i: number) => Date.UTC(2024, 0, 1 + i) / 1000 + 9.5 * 3600;
+  const raw: Candle[] = [];
+  const adj: Candle[] = [];
+  for (let i = 0; i < 40; i++) {
+    const p = 100 + i; // adjusted price
+    const rawP = i < 20 ? p * 2 : p; // before the split the exchange price was double
+    raw.push({ t: day(i), o: rawP, h: rawP, l: rawP, c: rawP, v: i < 20 ? 500 : 1000 });
+    adj.push({ t: day(i), o: p, h: p, l: p, c: p * (1 + (i % 3) * 0.001), v: 0 }); // small noise in Yahoo
+  }
+  const { candles, actions } = adjustForSplits(raw, adj);
+  assert.deepEqual(actions, [candleDate(day(20))]);
+  const near = (a: number, b: number) => Math.abs(a / b - 1) < 1e-9;
+  assert.ok(near(candles[5].c, 105), String(candles[5].c)); // raw 210 halved
+  assert.ok(near(candles[5].v, 1000), String(candles[5].v)); // raw 500 doubled
+  assert.equal(candles[30].c, 130); // after the split: EquityPandit's own price, untouched
+});
+
+test('adjustForSplits: no overlap leaves the raw candles alone', () => {
+  const raw: Candle[] = [{ t: 1_700_000_000, o: 1, h: 1, l: 1, c: 1, v: 1 }];
+  assert.deepEqual(adjustForSplits(raw, []), { candles: raw, actions: [] });
 });
