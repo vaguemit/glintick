@@ -16,6 +16,7 @@ import { AppProvider } from '../store';
 import { CloudProvider } from '../cloud/CloudProvider';
 import { SplitProvider, WIDE_BREAKPOINT } from '../layout';
 import { C } from '../ui';
+import { KEYS } from '../storageKeys';
 
 // Navigation chrome uses the app palette, so no light default (#f2f2f2) shows behind screens.
 const NAV_THEME = {
@@ -63,9 +64,9 @@ function OnboardingGate() {
   const router = useRouter();
   useEffect(() => {
     (async () => {
-      const [done, lists] = await Promise.all([AsyncStorage.getItem('sp.onboarded'), AsyncStorage.getItem('sp.watchlists.v2')]);
+      const [done, lists] = await Promise.all([AsyncStorage.getItem(KEYS.onboarded), AsyncStorage.getItem(KEYS.watchlists)]);
       if (done) return;
-      if (lists) await AsyncStorage.setItem('sp.onboarded', '1');
+      if (lists) await AsyncStorage.setItem(KEYS.onboarded, '1');
       else router.replace('/onboarding');
     })().catch(() => undefined);
   }, [router]);

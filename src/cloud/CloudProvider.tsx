@@ -8,9 +8,10 @@ import { useAppStore } from '../store';
 import { detachPushToken, setAuthTokenProvider } from '../server';
 import { cloudConfigured, supabase } from './supabase';
 import { fingerprint, mergeData, planSync, sanitize, type Plan, type SyncData, type SyncMeta } from './merge';
+import { KEYS } from '../storageKeys';
 
-const META_KEY = 'sp.cloud.meta';
-const ONBOARDED_KEY = 'sp.onboarded';
+const META_KEY = KEYS.cloudMeta;
+const ONBOARDED_KEY = KEYS.onboarded;
 const PUSH_DELAY_MS = 2000;
 
 export type CloudStatus = 'off' | 'signed-out' | 'syncing' | 'synced' | 'offline' | 'error';

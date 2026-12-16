@@ -7,9 +7,10 @@ import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import { needsWebProxy, type Candle, type Snapshot } from './api';
 import type { Alert } from './alertsEngine';
+import { KEYS } from './storageKeys';
 
-const CFG_KEY = 'sp.server';
-const DEVICE_KEY = 'sp.deviceId';
+const CFG_KEY = KEYS.server;
+const DEVICE_KEY = KEYS.deviceId;
 
 export type ServerConfig = { url: string; key: string };
 export type ServerHealth = {

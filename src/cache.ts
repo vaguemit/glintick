@@ -15,6 +15,7 @@ import {
   fetchSnapshots,
   fetchSummary,
 } from './api';
+import { KEYS } from './storageKeys';
 
 export type PersistBackend = {
   getItem: (key: string) => Promise<string | null>;
@@ -26,7 +27,7 @@ type Entry<T> = { value: T; fetchedAt: number; expiresAt: number };
 const mem = new Map<string, Entry<unknown>>();
 const inflight = new Map<string, Promise<unknown>>();
 let storage: PersistBackend | null = null;
-const PERSIST_PREFIX = 'sp.cache.';
+const PERSIST_PREFIX = KEYS.cachePrefix;
 
 export function bindCacheStorage(backend: PersistBackend | null) {
   storage = backend;

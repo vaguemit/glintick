@@ -3,9 +3,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fetchQuotes } from '../api';
 import { label } from '../market';
+import { KEYS } from '../storageKeys';
 
 export const WIDGET_NAME = 'Watchlist';
-const KEY = 'sp.widget';
+const KEY = KEYS.widget;
 
 export type WidgetRow = { symbol: string; label: string; price: number; changePct: number };
 export type WidgetData = { rows: WidgetRow[]; updatedAt: number };
@@ -24,7 +25,7 @@ export async function saveWidgetRows(data: WidgetData) {
 
 /** Headless refresh: read the saved watchlist and fetch prices (no app UI running). */
 export async function refreshWidgetRows(): Promise<WidgetData> {
-  const raw = await AsyncStorage.getItem('sp.watchlists.v2');
+  const raw = await AsyncStorage.getItem(KEYS.watchlists);
   const lists = raw ? (JSON.parse(raw) as { symbols: string[] }[]) : [];
   const symbols = (lists[0]?.symbols ?? []).slice(0, 6);
   const quotes = await fetchQuotes(symbols);

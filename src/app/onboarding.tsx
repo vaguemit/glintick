@@ -10,8 +10,9 @@ import { label } from '../market';
 import { useAppStore } from '../store';
 import { cloudConfigured } from '../cloud/supabase';
 import { C, Chip, Icon, IconName, Press, T, num, s } from '../ui';
+import { KEYS } from '../storageKeys';
 
-export const ONBOARDED_KEY = 'sp.onboarded';
+export const ONBOARDED_KEY = KEYS.onboarded;
 
 type MarketKey = 'india' | 'us' | 'macro';
 const MARKETS: { key: MarketKey; title: string; body: string; icon: IconName; picks: string[]; defaults: string[] }[] = [

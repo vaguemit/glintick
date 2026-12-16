@@ -20,14 +20,15 @@ import {
   evaluateAlert,
 } from './alertsEngine';
 import type { HoldingLot } from './portfolio';
+import { KEYS } from './storageKeys';
 
 export * from './alertsEngine';
 
 // ---- Storage -------------------------------------------------------------
-const WL_LEGACY = 'sp.watchlist';
-const WLS = 'sp.watchlists.v2';
-const AL = 'sp.alerts';
-const PF = 'sp.portfolio.v1';
+const WL_LEGACY = KEYS.watchlistLegacy;
+const WLS = KEYS.watchlists;
+const AL = KEYS.alerts;
+const PF = KEYS.portfolio;
 
 export const DEFAULT_WATCHLIST = ['^NSEI', '^BSESN', 'RELIANCE.NS', 'TCS.NS', 'HDFCBANK.NS', 'AAPL', 'MSFT', '^IXIC'];
 export const DEFAULT_WATCHLISTS: WatchlistGroup[] = [

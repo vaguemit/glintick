@@ -36,8 +36,9 @@ import {
 import { updateWidget } from './widget';
 import { applyLive, liveStream } from './stream';
 import type { SyncData } from './cloud/merge';
+import { KEYS } from './storageKeys';
 
-const CURRENCY_KEY = 'sp.displayCurrency';
+const CURRENCY_KEY = KEYS.displayCurrency;
 
 export const TAPE_SYMBOLS = [
   ...INDIA_INDICES,
@@ -249,7 +250,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setReady(true);
 
       // First-run setup asks for this itself, on its last step, with context.
-      if (await AsyncStorage.getItem('sp.onboarded')) await ensureNotificationPermission();
+      if (await AsyncStorage.getItem(KEYS.onboarded)) await ensureNotificationPermission();
       registerBackgroundChecks();
       const savedServer = await loadServerConfig().catch(() => null);
       if (savedServer) await connectServer(savedServer).catch(() => undefined);
