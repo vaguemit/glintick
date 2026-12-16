@@ -6,6 +6,7 @@ import { GLOBAL_INDICES, INDIA_INDICES, INDIA_SECTORS, MACRO, NIFTY50, YAHOO_QUO
 import { Breadth, Heatmap } from './charts';
 import { NewsList } from './News';
 import { SectorRotationPanel } from './SectorRotation';
+import { MarketBriefPanel } from './MarketBriefPanel';
 import { BreadthHistoryPanel } from './BreadthPanel';
 import { Badge, C, Chart, Loading, Panel, Press, Seg, Status, num, s, tone } from './ui';
 import { useContentWidth } from './layout';
@@ -136,6 +137,8 @@ export default function Markets({ onOpen }: { onOpen: (sym: string) => void }) {
       </ScrollView>
 
       <View style={{ paddingHorizontal: 12 }}>
+        <MarketBriefPanel />
+
         <Panel
           title="Market breadth · Nifty 50"
           right={<Status live={session === 'Open'} label={session === 'Open' ? 'LIVE' : session.toUpperCase()} />}
