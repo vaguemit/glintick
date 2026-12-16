@@ -39,6 +39,7 @@ const { marketBrief } = await import('../src/marketBrief.ts');
 const { MODEL_RECORD, modelReading, modelRecordSentence, tiltWords } = await import('../src/model/reading.ts');
 const { rankByModel } = await import('../src/model/rank.ts');
 const { seasonality } = await import('../src/seasonality.ts');
+const { drawdowns } = await import('../src/drawdown.ts');
 const { TRAINED } = await import('../src/model/trained.ts');
 type ConfluenceHistory = import('../src/confluence/history.ts').ConfluenceHistory;
 
@@ -1063,6 +1064,42 @@ Use for "is December usually good for TCS?", "how has the Nifty done in each mon
           ...r.months.map((m) => `| ${m.label} | ${m.years} | ${p(m.mean)} | ${p(m.median)} | ${Number.isFinite(m.upShare) ? Math.round(m.upShare * 100) + '%' : '—'} | ${p(m.best)} | ${p(m.worst)} | ${Number.isFinite(m.t) ? m.t.toFixed(1) : '—'} |`),
           `\nWith 12 months tested, one or two will show |t| above 2 by chance alone. ${NOT_ADVICE}`,
         ].join('\n'),
+      );
+    },
+  );
+
+  server.registerTool(
+    'glintick_drawdowns',
+    {
+      title: 'Drawdowns and recovery times',
+      description: `How far a stock or index is below its peak now, and its deepest falls over a period: peak, trough and recovery dates, the depth, and how many trading days each took to fall and to win back.
+Use for "how bad did HDFCBANK's worst fall get?", "how long did the Nifty take to recover?", or to put a current fall in context. ${NOT_ADVICE}`,
+      inputSchema: z.strictObject({
+        symbol: SYMBOL,
+        years: z.number().int().min(1).max(10).default(5).describe('How many years of daily history to read'),
+        response_format: FORMAT,
+      }),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    async ({ symbol, years, response_format }) => {
+      const sym = norm(symbol);
+      let candles = await indexHistory(sym, years);
+      if (!candles) {
+        // Yahoo's 5y range is weekly; read 2y daily for shorter asks and say which was used.
+        const { candles: c } = await timeout(fetchCandles(sym, years <= 2 ? '2y' : '5y'), 20_000, `Fetching ${sym}`);
+        candles = c;
+      }
+      const d = drawdowns(candles);
+      if (!d) throw unknownSymbol(sym);
+      const weekly = !INVESTING_IDS[sym] && years > 2;
+      return reply(response_format, { symbol: sym, weekly, current: d.current, worst: d.worst, sentence: d.sentence }, () =>
+        [
+          `## Drawdowns: ${sym} (${years} years${weekly ? ', weekly bars: day counts are weeks' : ''})`,
+          `\n${d.sentence}`,
+          d.worst.length ? '\n| peak | trough | recovered | fall | down | back |\n|---|---|---|---|---|---|' : '',
+          ...d.worst.map((e) => `| ${e.peakDate} | ${e.troughDate} | ${e.recoveryDate ?? 'not yet'} | ${e.depthPct.toFixed(1)}% | ${e.fallDays} | ${e.recoverDays ?? '—'} |`),
+          `\nCloses only; dividends not added back. ${NOT_ADVICE}`,
+        ].filter(Boolean).join('\n'),
       );
     },
   );
