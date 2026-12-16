@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CURRENT_MODEL, MODEL_RECORD, modelReading, modelRecordSentence, tiltWords, type ModelWeights } from '../src/model/reading.ts';
+import { CURRENT_MODEL, MODEL_RECORD, horizonsSentence, modelReading, modelRecordSentence, tiltWords, type ModelWeights } from '../src/model/reading.ts';
 import { FEATURES } from '../src/model/features.ts';
 import { TRAINED } from '../src/model/trained.ts';
 import { hasActionWords } from '../src/confluence/narrative.ts';
@@ -56,4 +56,11 @@ test('the record sentence is honest and never tells anyone to act', () => {
   assert.match(modelRecordSentence({ ic: 0.001, icT: 0.2, spread: 0.1, dates: 500 }), /did not reliably predict/);
   assert.match(modelRecordSentence({ ic: 0.05, icT: 3, spread: 1.2, dates: 500 }), /lined up with/);
   for (const t of [-1, -0.3, 0, 0.3, 1]) assert.ok(!hasActionWords(tiltWords(t)));
+});
+
+test('the horizons sentence names each period and flags no edge', () => {
+  assert.equal(horizonsSentence([]), '');
+  assert.match(horizonsSentence([{ horizon: 5, ic: 0.001, icT: 0.1 }, { horizon: 60, ic: 0.014, icT: 0.8 }]), /5 days \+0\.001, 60 days \+0\.014: no reliable edge/);
+  assert.match(horizonsSentence([{ horizon: 5, ic: 0.04, icT: 2.5 }]), /\(t 2\.5\)\.$/);
+  assert.ok(!hasActionWords(horizonsSentence()));
 });
