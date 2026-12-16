@@ -82,6 +82,7 @@ const KEYS: [string, string][] = [
   ['R', 'refresh the reading'],
   ['A', 'AI cited summary (needs a server with a Groq key)'],
   ['J / K', 'next / previous stock in your watchlist'],
+  ['vs X', 'compare with another stock (vs off to stop)'],
   ['?', 'show or hide this list'],
   ['Esc', 'leave the command line, close this list'],
 ];
@@ -100,6 +101,8 @@ export default function Terminal({ symbol, onSymbol, onExit }: { symbol: string;
   const [help, setHelp] = useState(false);
   const [histW, setHistW] = useState(0);
   const [rotW, setRotW] = useState(0);
+  const [vs, setVs] = useState<string | null>(null);
+  const other = useConfluence(vs && vs !== symbol ? vs : '');
   const rotation = useSectorRotation(reading.status === 'done');
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
 
@@ -110,6 +113,27 @@ export default function Terminal({ symbol, onSymbol, onExit }: { symbol: string;
     if (!q) return;
     if (q === '?' || q.toLowerCase() === 'help') {
       setHelp(true);
+      setCmd('');
+      input.current?.blur();
+      return;
+    }
+    const cmp = q.match(/^vs\s+(.+)$/i);
+    if (/^vs(\s+off)?$/i.test(q)) {
+      setVs(null);
+      setCmd('');
+      setCmdMsg('');
+      input.current?.blur();
+      return;
+    }
+    if (cmp) {
+      setCmdMsg(`resolving ${cmp[1]}…`);
+      const other = await resolveSymbol(cmp[1]);
+      if (!other) {
+        setCmdMsg(`no match for "${cmp[1]}"`);
+        return;
+      }
+      setVs(other);
+      setCmdMsg('');
       setCmd('');
       input.current?.blur();
       return;
@@ -282,11 +306,46 @@ export default function Terminal({ symbol, onSymbol, onExit }: { symbol: string;
     </Box>
   );
 
-  const panes = [quote, confluence, streams, history, rangeBox, rotationBox, summary, record].filter(Boolean) as React.ReactElement[];
+  const o = other.value;
+  const compareBox =
+    vs && r ? (
+      <Box title={`COMPARE · ${r.symbol} VS ${vs}`} right="VS OFF TO CLOSE">
+        {other.status === 'error' ? (
+          <Text style={[MONO, { color: C.down, fontSize: T.caption }]}>{other.error}</Text>
+        ) : !o ? (
+          <Text style={[MONO, { color: C.dim, fontSize: T.caption }]}>{`reading ${vs}…`}</Text>
+        ) : (
+          (
+            [
+              ['', r.symbol.replace(/\.NS$/, ''), o.symbol.replace(/\.NS$/, '')],
+              ['score', String(r.summary.score), String(o.summary.score)],
+              ['reading', `${r.summary.direction} ${r.summary.aligned}/${r.summary.of}`, `${o.summary.direction} ${o.summary.aligned}/${o.summary.of}`],
+              ['coherence', `${r.summary.coherence.grade} ${r.summary.coherence.value}`, `${o.summary.coherence.grade} ${o.summary.coherence.value}`],
+              ['timeframes', r.timeframes?.direction ?? '—', o.timeframes?.direction ?? '—'],
+              ...r.streams.map((st, i): [string, string, string] => {
+                const ot = o.streams[i];
+                const v = (x: StreamReading | undefined) => (x && x.available ? signed(x.score) : ' —');
+                return [SHORT[st.key]?.toLowerCase() ?? st.key, v(st), v(ot)];
+              }),
+              ['today', `${r.changePct >= 0 ? '+' : ''}${r.changePct.toFixed(2)}%`, `${o.changePct >= 0 ? '+' : ''}${o.changePct.toFixed(2)}%`],
+              ['90% band held', r.calibration ? `${r.calibration.inside90}%` : '—', o.calibration ? `${o.calibration.inside90}%` : '—'],
+            ] as [string, string, string][]
+          ).map(([k, a, b], i) => (
+            <View key={k || 'head'} style={[s.row, { paddingVertical: 2, borderBottomWidth: i ? 0 : 1, borderColor: C.line }]}>
+              <Text style={[MONO, { color: C.dim, fontSize: T.caption, flex: 1 }]}>{k}</Text>
+              <Text style={[i ? MONO : MONO_B, { color: i ? C.text : C.amber, fontSize: T.caption, width: 110, textAlign: 'right' }]}>{a}</Text>
+              <Text style={[i ? MONO : MONO_B, { color: i ? C.text : C.amber, fontSize: T.caption, width: 110, textAlign: 'right' }]}>{b}</Text>
+            </View>
+          ))
+        )}
+      </Box>
+    ) : null;
+
+  const panes = [quote, confluence, compareBox, streams, history, rangeBox, rotationBox, summary, record].filter(Boolean) as React.ReactElement[];
   // Column order: quote + confluence + streams | history + range | summary + track record.
   const columns: React.ReactElement[][] =
-    cols === 3 ? [[quote, confluence, streams], [history, rangeBox, rotationBox], [summary, record]].map((c) => c.filter(Boolean) as React.ReactElement[])
-    : cols === 2 ? [[quote, confluence, streams, rangeBox], [history, rotationBox, summary, record]].map((c) => c.filter(Boolean) as React.ReactElement[])
+    cols === 3 ? [[quote, confluence, compareBox, streams], [history, rangeBox, rotationBox], [summary, record]].map((c) => c.filter(Boolean) as React.ReactElement[])
+    : cols === 2 ? [[quote, confluence, compareBox, streams, rangeBox], [history, rotationBox, summary, record]].map((c) => c.filter(Boolean) as React.ReactElement[])
     : [panes];
 
   return (
