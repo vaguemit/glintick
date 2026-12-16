@@ -1,8 +1,11 @@
 import type { Candle, Quote, Snapshot } from './api';
+import { trendStream } from './confluence/streams';
 import { last, pulseScore, relVolume, rsi, sma } from './indicators';
+import { stockReport } from './report';
+import { volCone } from './volCone';
 
 export type SimpleField = 'last' | 'open' | 'high' | 'low' | 'prevClose' | 'change' | 'changePct' | 'volume';
-export type TechField = 'relVolume' | 'rsi14' | 'pulseScore' | 'sma50Pct' | 'sma200Pct';
+export type TechField = 'relVolume' | 'rsi14' | 'pulseScore' | 'sma50Pct' | 'sma200Pct' | 'trendScore' | 'vol20Pct';
 export type Field = SimpleField | TechField;
 export type Op = 'above' | 'below';
 
@@ -46,10 +49,14 @@ export const FIELDS: { key: Field; label: string; kind: 'price' | 'technical'; u
   { key: 'pulseScore', label: 'Pulse Score', kind: 'technical' },
   { key: 'sma50Pct', label: 'vs SMA 50 (%)', kind: 'technical', unit: '%' },
   { key: 'sma200Pct', label: 'vs SMA 200 (%)', kind: 'technical', unit: '%' },
+  { key: 'trendScore', label: 'Trend reading (−100…100)', kind: 'technical' },
+  { key: 'vol20Pct', label: 'Volatility percentile', kind: 'technical' },
 ];
 
-const TECH_FIELDS = new Set<Field>(['relVolume', 'rsi14', 'pulseScore', 'sma50Pct', 'sma200Pct']);
+const TECH_FIELDS = new Set<Field>(['relVolume', 'rsi14', 'pulseScore', 'sma50Pct', 'sma200Pct', 'trendScore', 'vol20Pct']);
 const PRICE_LINE_FIELDS = new Set<Field>(['last', 'open', 'high', 'low']);
+/** Fields that need about a year of daily candles. */
+const CANDLE_FIELDS = new Set<Field>(['rsi14', 'pulseScore', 'sma50Pct', 'sma200Pct', 'trendScore', 'vol20Pct']);
 
 export const isTechnicalField = (f: Field) => TECH_FIELDS.has(f);
 export const fieldMeta = (f: Field) => FIELDS.find((x) => x.key === f) ?? FIELDS[0];
@@ -61,7 +68,7 @@ export const conditionsOf = (a: Alert): AlertCondition[] => [
 ];
 
 export const alertNeedsCandles = (a: Alert) =>
-  conditionsOf(a).some((c) => c.field === 'rsi14' || c.field === 'pulseScore' || c.field === 'sma50Pct' || c.field === 'sma200Pct');
+  conditionsOf(a).some((c) => CANDLE_FIELDS.has(c.field));
 
 export const describeCondition = (c: AlertCondition) => {
   const unit = fieldMeta(c.field).unit ?? '';
@@ -118,6 +125,17 @@ export function resolveMetric(field: Field, ctx: EvalContext): number | undefine
       if (price == null) return undefined;
       const s200 = s?.sma200 ?? (ctx.candles ? last(sma(ctx.candles.map((c) => c.c), 200)) : undefined);
       return s200 && s200 > 0 ? ((price - s200) / s200) * 100 : undefined;
+    }
+    case 'trendScore': {
+      // The Confluence trend stream: position vs averages, MACD, 1-month return, crosses.
+      if (!s || !ctx.candles || ctx.candles.length < 60) return undefined;
+      const t = trendStream(stockReport({ snapshot: s, daily: ctx.candles, now: s.time || Date.now() }));
+      return t.available ? t.score : undefined;
+    }
+    case 'vol20Pct': {
+      // Where today's 20-day volatility sits among the past year's, 0–100.
+      if (!ctx.candles) return undefined;
+      return volCone(ctx.candles, [20]).rows[0]?.percentile;
     }
     case 'pulseScore': {
       if (price == null || !ctx.candles || ctx.candles.length < 30) return undefined;
