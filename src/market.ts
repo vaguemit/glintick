@@ -108,3 +108,6 @@ export function pickSearchHit(q: string, hits: { symbol: string }[]): string | n
   const exact = hits.find((h) => h.symbol === `${t}.NS`) ?? hits.find((h) => h.symbol === t);
   return (exact ?? hits.find((h) => h.symbol.endsWith('.NS')) ?? hits.find((h) => h.symbol.endsWith('.BO')) ?? hits[0])?.symbol ?? null;
 }
+
+/** NSE indices whose long daily history the Glintick server supplies from Investing.com. */
+export const SERVER_HISTORY_INDICES = ['^NSEI', '^INDIAVIX', '^CNXIT', '^CNXPHARMA', '^CNXFMCG', '^CNXAUTO', '^CNXMETAL', '^CNXENERGY', '^CNXREALTY', '^CNXFIN'] as const;

@@ -5,7 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
-import type { Snapshot } from './api';
+import type { Candle, Snapshot } from './api';
 import type { Alert } from './alertsEngine';
 
 const CFG_KEY = 'sp.server';
@@ -21,6 +21,8 @@ export type ServerHealth = {
   login?: boolean;
   /** The server only serves signed-in users. */
   loginRequired?: boolean;
+  /** The server serves NSE index history from Investing.com (/indices/history). */
+  indexHistory?: boolean;
   /** Present when the server streams NSE/BSE prices (Angel One WebSocket). */
   stream?: { connected: boolean; tokens: number; error: string | null } | null;
   error?: string;
@@ -165,4 +167,10 @@ export async function fetchAiNarrative(
 ): Promise<{ sentences: { text: string; cites: number[] }[]; model: string }> {
   const body = JSON.stringify({ symbol, name, facts: facts.map(({ id, kind, text }) => ({ id, kind, text })) });
   return call<{ sentences: { text: string; cites: number[] }[]; model: string }>('/narrative', { method: 'POST', body }, 60_000);
+}
+
+/** Daily history of an NSE index from the server (Investing.com, up to 10 years). */
+export async function fetchIndexHistory(symbol: string, years = 2): Promise<Candle[]> {
+  const r = await call<{ candles: Candle[] }>(`/indices/history?symbol=${encodeURIComponent(symbol)}&years=${years}`, {}, 30_000);
+  return Array.isArray(r.candles) ? r.candles : [];
 }

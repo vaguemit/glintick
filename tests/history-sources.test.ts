@@ -70,3 +70,9 @@ test('credits: EquityPandit and Investing.com are credited in the app', () => {
   assert.match(RESEARCH_CREDIT, /EquityPandit/);
   assert.match(RESEARCH_CREDIT, /Investing\.com/);
 });
+
+test('server and app agree on which indices come from Investing.com', async () => {
+  const { INVESTING_IDS } = await import('../server/history-sources.ts');
+  const { SERVER_HISTORY_INDICES } = await import('../src/market.ts');
+  assert.deepEqual([...SERVER_HISTORY_INDICES].sort(), Object.keys(INVESTING_IDS).sort());
+});
