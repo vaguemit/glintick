@@ -12,6 +12,8 @@ import type { ConfluenceResult, StreamReading } from './confluence/types';
 import { CitedNarrative, CoherenceLine, ScoreHistoryChart, TrackRecord, dirColor } from './ConfluenceParts';
 import { useConfluence, useConfluenceHistory, useNarrative } from './confluenceData';
 import { pickSearchHit } from './market';
+import { useSectorRotation } from './rotationData';
+import { RotationList, RotationMap } from './SectorRotation';
 import { useAppStore } from './store';
 import { C, FONT, IconButton, T, num, s } from './ui';
 
@@ -96,6 +98,8 @@ export default function Terminal({ symbol, onSymbol, onExit }: { symbol: string;
   const [cmdMsg, setCmdMsg] = useState('');
   const [help, setHelp] = useState(false);
   const [histW, setHistW] = useState(0);
+  const [rotW, setRotW] = useState(0);
+  const rotation = useSectorRotation(reading.status === 'done');
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
 
   const cols = width >= 1200 ? 3 : width >= 760 ? 2 : 1;
@@ -242,11 +246,26 @@ export default function Terminal({ symbol, onSymbol, onExit }: { symbol: string;
     </Box>
   );
 
-  const panes = [quote, confluence, streams, history, rangeBox, summary, record].filter(Boolean) as React.ReactElement[];
+  const rotationBox = (
+    <Box title="SECTOR ROTATION" right="VS NIFTY 50" onWidth={setRotW}>
+      {rotation.status === 'done' && rotation.value?.length ? (
+        <>
+          {rotW ? <RotationMap data={rotation.value} width={rotW} height={200} /> : null}
+          <RotationList data={rotation.value} mono />
+        </>
+      ) : rotation.status === 'error' ? (
+        <Text style={[MONO, { color: C.down, fontSize: T.caption }]}>{rotation.error}</Text>
+      ) : (
+        <Text style={[MONO, { color: C.dim, fontSize: T.caption }]}>reading sector histories…</Text>
+      )}
+    </Box>
+  );
+
+  const panes = [quote, confluence, streams, history, rangeBox, rotationBox, summary, record].filter(Boolean) as React.ReactElement[];
   // Column order: quote + confluence + streams | history + range | summary + track record.
   const columns: React.ReactElement[][] =
-    cols === 3 ? [[quote, confluence, streams], [history, rangeBox], [summary, record]].map((c) => c.filter(Boolean) as React.ReactElement[])
-    : cols === 2 ? [[quote, confluence, streams, rangeBox], [history, summary, record]].map((c) => c.filter(Boolean) as React.ReactElement[])
+    cols === 3 ? [[quote, confluence, streams], [history, rangeBox, rotationBox], [summary, record]].map((c) => c.filter(Boolean) as React.ReactElement[])
+    : cols === 2 ? [[quote, confluence, streams, rangeBox], [history, rotationBox, summary, record]].map((c) => c.filter(Boolean) as React.ReactElement[])
     : [panes];
 
   return (
