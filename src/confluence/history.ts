@@ -12,7 +12,7 @@ import { candleDate } from '../ruleTest';
 import { GLOBAL_SYMBOLS, SECTOR_INDEX, isIndianSymbol } from './build';
 import { classifyRegime, regimeStream } from './regime';
 import { breadthStream, combineStreams, globalStream, trendStream } from './streams';
-import type { ConfluenceIO, Direction, GlobalInput, StreamReading } from './types';
+import type { ConfluenceIO, Direction, GlobalInput, StreamKey, StreamReading } from './types';
 
 /** Daily candles the app reads for "today" (one year): each replayed day sees the same window. */
 export const HISTORY_LOOKBACK = 252;
@@ -168,6 +168,8 @@ export type HistoryPoint = {
   aligned: number;
   of: number;
   coherence: number;
+  /** Each replayed stream's score that session (−100..100), null when it had no data. News is never replayed. */
+  streams: Record<'trend' | 'regime' | 'breadth' | 'global', number | null>;
 };
 
 export type ConfluenceHistory = {
@@ -208,7 +210,20 @@ export function confluenceHistory(input: ReplayInput, opts?: { sessions?: number
     const day = replayAt(input, i);
     if (!day) continue;
     const s = combineStreams(day.streams);
-    points.push({ date: day.date, close: day.close, score: s.score, direction: s.direction, aligned: s.aligned, of: s.of, coherence: s.coherence.value });
+    const lane = (k: StreamKey) => {
+      const r = day.streams.find((x) => x.key === k);
+      return r && r.available ? r.score : null;
+    };
+    points.push({
+      date: day.date,
+      close: day.close,
+      score: s.score,
+      direction: s.direction,
+      aligned: s.aligned,
+      of: s.of,
+      coherence: s.coherence.value,
+      streams: { trend: lane('trend'), regime: lane('regime'), breadth: lane('breadth'), global: lane('global') },
+    });
   }
   const stability = stabilityOf(points);
   const breadthNote = input.breadthAt ? '' : ` Breadth uses the sector index and the stock vs the ${input.indexLabel}; the daily count of rising index stocks isn't rebuilt.`;

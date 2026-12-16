@@ -103,6 +103,9 @@ test('history: replays ~180 sessions without looking ahead', () => {
     assert.ok(p.score >= 0 && p.score <= 100);
     assert.ok(p.of >= 1 && p.of <= 4, 'news is never replayed');
     assert.ok(p.coherence >= 0 && p.coherence <= 100);
+    assert.deepEqual(Object.keys(p.streams).sort(), ['breadth', 'global', 'regime', 'trend']);
+    const live = Object.values(p.streams).filter((v) => v != null).length;
+    assert.equal(live, p.of, 'one lane per stream that had data');
   }
   assert.match(h.note, /News isn't included/);
   assert.match(h.note, /count of rising index stocks isn't rebuilt/);
@@ -133,7 +136,7 @@ test('history: breadth from member candles needs at least 10 members on a date',
 });
 
 test('history: stability counts the latest direction and its run', () => {
-  const pt = (direction: HistoryPoint['direction']): HistoryPoint => ({ date: '2026-01-01', close: 1, score: 50, direction, aligned: 0, of: 4, coherence: 0 });
+  const pt = (direction: HistoryPoint['direction']): HistoryPoint => ({ date: '2026-01-01', close: 1, score: 50, direction, aligned: 0, of: 4, coherence: 0, streams: { trend: 0, regime: 0, breadth: 0, global: 0 } });
   const pts = [...Array(12).fill(pt('neutral')), ...Array(5).fill(pt('bearish')), pt('bullish'), pt('bullish'), pt('bullish')];
   assert.deepEqual(stabilityOf(pts), { window: 20, same: 3, direction: 'bullish', streak: 3 });
   assert.equal(stabilityOf([pt('bullish')]), null);
