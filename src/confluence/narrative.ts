@@ -40,7 +40,7 @@ export function narrativeFacts(r: ConfluenceResult, history?: ConfluenceHistory 
   if (r.regime) facts.push({ kind: 'regime', text: `Market regime: ${r.regime.description}` });
   if (r.range) {
     try {
-      facts.push({ kind: 'range', text: `Simulated 30-day range: ${rangeSentence(r.range, r.currency)}` });
+      facts.push({ kind: 'range', text: `Simulated 30-day range: ${rangeSentence(r.range, r.currency)}${r.calibration ? ` ${r.calibration.sentence}` : ''}` });
     } catch {
       /* no range fact */
     }
