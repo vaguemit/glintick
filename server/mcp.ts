@@ -45,6 +45,7 @@ const { streaks } = await import('../src/streaks.ts');
 const { weekdayReturns } = await import('../src/weekday.ts');
 const { vixRegime } = await import('../src/vixRegime.ts');
 const { returnDistribution } = await import('../src/distribution.ts');
+const { offHighs } = await import('../src/offHighs.ts');
 const { TRAINED } = await import('../src/model/trained.ts');
 type ConfluenceHistory = import('../src/confluence/history.ts').ConfluenceHistory;
 
@@ -1196,6 +1197,33 @@ Use for "how often does SBIN have a really big day?", "is a 4% move unusual for 
           `Worst: ${d.worst.map((w) => `${w.date} ${w.pct.toFixed(1)}%`).join(', ')}.`,
           `Best: ${d.best.map((w) => `${w.date} +${w.pct.toFixed(1)}%`).join(', ')}.`,
           `\n${NOT_ADVICE}`,
+        ].join('\n'),
+      );
+    },
+  );
+
+  server.registerTool(
+    'glintick_off_highs',
+    {
+      title: 'Distance from 1-year highs',
+      description: `How far each stock sits below its highest close of the past year (and above its lowest), furthest below first, with how many are near their highs and how many are 20% or more below. Defaults to the Nifty 50; pass symbols for your own list.
+Use for "which Nifty stocks have fallen most from their highs?", "how broad is the damage?". A map of past falls, not a list of bargains. ${NOT_ADVICE}`,
+      inputSchema: z.strictObject({ symbols: z.array(SYMBOL).min(1).max(60).optional(), limit: z.number().int().min(3).max(60).default(15), response_format: FORMAT }),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    async ({ symbols, limit, response_format }) => {
+      const list = symbols?.length ? [...new Set(symbols.map(norm))] : [...NIFTY50];
+      const series = Object.fromEntries(await Promise.all(list.map(async (sym) => [sym, await daily(sym).catch(() => [] as Candle[])] as const)));
+      const o = offHighs(series, (s) => s.replace(/\.(NS|BO)$/, ''));
+      if (!o) throw new Error('None of those symbols had a year of daily history.');
+      return reply(response_format, { ...o, rows: o.rows.slice(0, limit) } as unknown as Record<string, unknown>, () =>
+        [
+          `## Off their highs (${o.rows.length} stocks, 1 year)`,
+          `\n${o.sentence}`,
+          '\n| symbol | below 1-year high | high on | days since | above 1-year low |',
+          '|---|---|---|---|---|',
+          ...o.rows.slice(0, limit).map((r) => `| ${r.symbol} | ${r.fromHighPct.toFixed(1)}% | ${r.highDate} | ${r.daysSinceHigh} | +${r.fromLowPct.toFixed(1)}% |`),
+          `\nCloses only. ${NOT_ADVICE}`,
         ].join('\n'),
       );
     },
