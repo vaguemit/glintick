@@ -5,7 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
-import type { Candle, Snapshot } from './api';
+import { needsWebProxy, type Candle, type Snapshot } from './api';
 import type { Alert } from './alertsEngine';
 
 const CFG_KEY = 'sp.server';
@@ -171,6 +171,17 @@ export async function fetchAiNarrative(
 
 /** Daily history of an NSE index from the server (Investing.com, up to 10 years). */
 export async function fetchIndexHistory(symbol: string, years = 2): Promise<Candle[]> {
-  const r = await call<{ candles: Candle[] }>(`/indices/history?symbol=${encodeURIComponent(symbol)}&years=${years}`, {}, 30_000);
+  const path = `/indices/history?symbol=${encodeURIComponent(symbol)}&years=${years}`;
+  let r: { candles?: Candle[] };
+  if (cfg) r = await call<{ candles: Candle[] }>(path, {}, 30_000);
+  else if (needsWebProxy) {
+    // Browser preview without a configured server: the local server that proxies prices serves it too.
+    const res = await fetch(`http://localhost:8787${path}`, { signal: AbortSignal.timeout(30_000) });
+    if (!res.ok) throw new Error(`Index history: HTTP ${res.status}`);
+    r = await res.json();
+  } else throw new Error('No server set');
   return Array.isArray(r.candles) ? r.candles : [];
 }
+
+/** Whether index history can come from a Glintick server right now (configured, or the browser preview's local one). */
+export const indexHistoryAvailable = () => Boolean(cfg) || needsWebProxy;

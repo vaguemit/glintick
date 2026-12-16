@@ -1,17 +1,39 @@
 // Confluence data for the app's screens (the stock panel and the terminal): the injected data
 // access, plus hooks that load a reading, its 180-session history and the cited narrative.
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { fetchCandlesCached, fetchNewsCached, fetchSnapshotsCached, fetchSummaryCached } from './cache';
+import type { Candle } from './api';
+import { cached, fetchCandlesCached, fetchNewsCached, fetchSnapshotsCached, fetchSummaryCached } from './cache';
+import { SERVER_HISTORY_INDICES } from './market';
 import { buildConfluence } from './confluence/build';
 import { loadConfluenceHistory, type ConfluenceHistory } from './confluence/history';
 import { ruleNarrative, type Narrative } from './confluence/narrative';
 import type { ConfluenceIO, ConfluenceResult } from './confluence/types';
-import { fetchAiNarrative } from './server';
+import { fetchAiNarrative, fetchIndexHistory, indexHistoryAvailable } from './server';
+
+const SERVER_INDICES = new Set<string>(SERVER_HISTORY_INDICES);
+
+/**
+ * NSE indices come from the Glintick server (Investing.com history) when one is reachable, which
+ * fills gaps Yahoo has (NIFTY FIN SERVICE has a single day there); everything else, and any
+ * failure, uses Yahoo. Results are kept for an hour.
+ */
+async function candlesFor(symbol: string, range: '1y' | '2y'): Promise<Candle[]> {
+  if (SERVER_INDICES.has(symbol) && indexHistoryAvailable()) {
+    try {
+      const years = range === '1y' ? 1 : 2;
+      const got = await cached(`idxhist:${symbol}:${years}`, 60 * 60_000, () => fetchIndexHistory(symbol, years));
+      if (got.length > 60) return got;
+    } catch {
+      /* fall back to Yahoo */
+    }
+  }
+  return (await fetchCandlesCached(symbol, range)).candles;
+}
 
 export const confluenceIO: ConfluenceIO = {
   quotes: (symbols) => fetchSnapshotsCached(symbols),
-  daily: async (symbol) => (await fetchCandlesCached(symbol, '1y')).candles,
-  history: async (symbol) => (await fetchCandlesCached(symbol, '2y')).candles,
+  daily: (symbol) => candlesFor(symbol, '1y'),
+  history: (symbol) => candlesFor(symbol, '2y'),
   news: async (query, region) => (await fetchNewsCached(query, region, 15)).map((n) => ({ title: n.title, source: n.source, link: n.link, time: n.time })),
   sector: async (symbol) => {
     try {
