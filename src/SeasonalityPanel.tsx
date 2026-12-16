@@ -2,7 +2,7 @@
 // sentence that says whether the pattern is beyond chance. Indices use Investing.com's ten years
 // through the Glintick server; stocks (or no server) use Yahoo's monthly history.
 import React, { useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Text } from 'react-native';
 import Svg, { Line, Rect, Text as SvgText } from 'react-native-svg';
 import { fetchCandlesCached } from './cache';
 import type { Candle } from './api';
@@ -52,6 +52,8 @@ export function SeasonalityChart({ data, width, month }: { data: Seasonality; wi
 export function SeasonalityPanel({ symbol, width, title = 'Seasonality' }: { symbol: string; width: number; title?: string }) {
   const [state, setState] = useState<{ key: string; value: Seasonality | null; source?: string } | null>(null);
   const [view, setView] = useState<'avg' | 'grid'>('avg');
+  // The current month in Indian time, fixed when the panel opens.
+  const [month] = useState(() => new Date(Date.now() + 5.5 * 3600_000).getUTCMonth());
   useEffect(() => {
     let live = true;
     loadSeasonalityCandles(symbol)
@@ -62,7 +64,6 @@ export function SeasonalityPanel({ symbol, width, title = 'Seasonality' }: { sym
     };
   }, [symbol]);
   const v = state && state.key === symbol ? state.value : undefined;
-  const month = new Date(Date.now() + 5.5 * 3600_000).getUTCMonth();
   return (
     <Panel title={title} right={v?.from ? <Text style={s.faint}>{`${v.from.slice(-4)}–${v.to?.slice(-4)}`}</Text> : undefined}>
       {v === undefined ? (
