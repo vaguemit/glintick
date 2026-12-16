@@ -26,6 +26,7 @@ const { classifyRegime, regimeStream } = await import('../src/confluence/regime.
 const { breadthStream, combineStreams, globalStream, trendStream } = await import('../src/confluence/streams.ts');
 const { SECTOR_INDEX, GLOBAL_SYMBOLS } = await import('../src/confluence/build.ts');
 const { INVESTING_IDS, SourceBlocked, equityPanditHistory, investingHistory, repairWithReference } = await import('./history-sources.ts');
+const { rangeCalibration } = await import('../src/confluence/calibration.ts');
 type Candle = import('../src/api.ts').Candle;
 type StreamReading = import('../src/confluence/types.ts').StreamReading;
 
@@ -419,4 +420,22 @@ for (const y of [...new Set(dates.map((d) => d.slice(0, 4)))]) {
   });
   if (yi.length) console.log(`   ${y}   IC ${f(mean(yi), 3).padStart(6)}   top−bottom ${pct(mean(ys)).padStart(7)}   (${yi.length} dates)`);
 }
+// ---- 7. calibration of the simulated 30-day range, plain vs volatility-matched
+console.log(`\n7. Simulated 30-day range: how often the real price landed inside it (every 20 sessions, all stocks)`);
+console.log('   (a calibrated range holds it ~90% of the time in the 5–95% band and ~50% in the 25–75% band)');
+for (const volMatch of [false, true]) {
+  let tests = 0, in90 = 0, in50 = 0, below = 0, above = 0;
+  for (const sym of universe) {
+    const c = rangeCalibration(data[sym].candles, { days: 30, step: 20, paths: 1000, volMatch });
+    if (!c) continue;
+    tests += c.tests;
+    in90 += (c.inside90 * c.tests) / 100;
+    in50 += (c.inside50 * c.tests) / 100;
+    below += (c.below * c.tests) / 100;
+    above += (c.above * c.tests) / 100;
+  }
+  const p = (x: number) => `${((x / tests) * 100).toFixed(1)}%`;
+  console.log(`   ${(volMatch ? 'volatility-matched' : 'plain bootstrap').padEnd(19)} ${String(tests).padStart(6)} tests   inside 90% band ${p(in90)}   inside 50% band ${p(in50)}   below ${p(below)}   above ${p(above)}`);
+}
+
 console.log(`\nBiases: today's Nifty 50 members only (survivorship), closes not dividend-adjusted, news stream not replayed.`);
