@@ -180,6 +180,25 @@ function historyMarkdown(h: ConfluenceHistory): string {
   ].join('\n');
 }
 
+/** Data access for the Confluence tools: Yahoo prices, Google News, Groq headline scoring when keyed. */
+function confluenceIO(): ConfluenceIO {
+  return {
+    quotes,
+    daily,
+    history: async (sym) => (await timeout(fetchCandles(sym, '2y'), 20_000, `Fetching ${sym} history`)).candles,
+    news: async (query, region) =>
+      (await timeout(fetchNews(query, region, 15), 15_000, 'News')).map((x) => ({ title: x.title, source: x.source, link: x.link, time: x.time })),
+    sector: async (sym) => {
+      try {
+        return (await timeout(fetchSummary(sym), 20_000, 'Company data')).profile?.sector;
+      } catch {
+        return undefined;
+      }
+    },
+    llmSentiment: process.env.GROQ_API_KEY ? (headlines, company) => groqSentiment(headlines, company, { apiKey: process.env.GROQ_API_KEY }) : undefined,
+  };
+}
+
 const paper = new PaperBook();
 
 // ------------------------------------------------------------------ server
@@ -387,21 +406,7 @@ Use for "is everything lining up for Infosys?", "do the signals agree on TCS?", 
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
     async ({ symbol, simulate, history, response_format }) => {
-      const io: ConfluenceIO = {
-        quotes,
-        daily,
-        history: async (sym) => (await timeout(fetchCandles(sym, '2y'), 20_000, `Fetching ${sym} history`)).candles,
-        news: async (query, region) =>
-          (await timeout(fetchNews(query, region, 15), 15_000, 'News')).map((x) => ({ title: x.title, source: x.source, link: x.link, time: x.time })),
-        sector: async (sym) => {
-          try {
-            return (await timeout(fetchSummary(sym), 20_000, 'Company data')).profile?.sector;
-          } catch {
-            return undefined;
-          }
-        },
-        llmSentiment: process.env.GROQ_API_KEY ? (headlines, company) => groqSentiment(headlines, company, { apiKey: process.env.GROQ_API_KEY }) : undefined,
-      };
+      const io = confluenceIO();
       const r: ConfluenceResult = await buildConfluence(symbol, io, { simulate, backtest: true });
       const hist = history ? await loadConfluenceHistory(r.symbol, io, { sessions: 180 }).catch(() => null) : null;
       const narrative = ruleNarrative(r, hist);
