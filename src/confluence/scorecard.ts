@@ -23,6 +23,8 @@ export const SCORECARD = {
   notTested: 'News sentiment could not be tested: past headlines are not archived.',
   biases: "Survivorship (today's index members only) and price returns without dividends.",
   sources: 'Stock prices from Yahoo Finance (adjusted for splits and demergers), checked against EquityPandit and repaired on 60 bad days; index levels and India VIX from Investing.com.',
+  /** The simulated 30-day range, replayed every 20 sessions for every stock. */
+  range: { tests: 5293, inside90: 86.3, inside50: 46.9, below: 8.0, above: 5.7, volMatchedInside90: 84.2 },
   command: 'npm run confluence:eval',
 } as const;
 
@@ -38,4 +40,10 @@ export function scorecardSentence(): string {
 export function scorecardShort(): string {
   const s = SCORECARD;
   return `10-year test, ${s.readings.toLocaleString('en-IN')} readings: the score did not predict ${s.horizonDays}-day returns.`;
+}
+
+/** The simulated range's 10-year record in one sentence. */
+export function rangeScorecardSentence(): string {
+  const r = SCORECARD.range;
+  return `The simulated 30-day range, replayed ${r.tests.toLocaleString('en-IN')} times on the same 10 years, held the real price ${r.inside90}% of the time in its 90% band (a little narrow: below it ${r.below}%, above it ${r.above}%) and ${r.inside50}% in its middle 50% band. A version that matched today's volatility did worse (${r.volMatchedInside90}%), so the plain one is used.`;
 }

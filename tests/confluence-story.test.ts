@@ -318,3 +318,11 @@ test('terminal: a typed name or ticker picks the NSE listing first', () => {
   assert.equal(pickSearchHit('^nsei', []), '^NSEI');
   assert.equal(pickSearchHit('zzz', []), null);
 });
+
+test('scorecard: the range record is stated with its numbers and the rejected variant', async () => {
+  const { rangeScorecardSentence } = await import('../src/confluence/scorecard.ts');
+  const t = rangeScorecardSentence();
+  assert.match(t, /5,293 times/);
+  assert.match(t, /86\.3% of the time in its 90% band/);
+  assert.match(t, /did worse \(84\.2%\)/);
+});
