@@ -29,7 +29,7 @@ async function call(name: string, args: Record<string, unknown>, show = 600) {
 
 const { tools } = await client.listTools();
 console.log('tools:', tools.map((t) => t.name).join(', '));
-assert.equal(tools.length, 15);
+assert.equal(tools.length, 16);
 for (const t of tools) assert.ok(t.description && t.annotations, `${t.name} needs a description and annotations`);
 
 let r = await call('glintick_search_symbols', { query: 'HDFC Bank', limit: 3 });
@@ -52,6 +52,9 @@ assert.ok(!r.isError && /streams/.test(text(r)), 'confluence should read the str
 
 r = await call('glintick_confluence', { symbol: 'AAPL', simulate: false, response_format: 'json' }, 300);
 assert.ok(!r.isError && (r.structuredContent as { streams?: unknown[] }).streams?.length === 5, 'confluence JSON should carry 5 streams');
+
+r = await call('glintick_confluence_scan', { symbols: ['TCS.NS', 'INFY.NS', 'HDFCBANK.NS'], limit: 3 }, 1500);
+assert.ok(!r.isError && /\| # \| symbol \| score \|/.test(text(r)) && /did not predict/.test(text(r)), 'scan should rank and carry the track record');
 
 r = await call('glintick_sector_rotation', {}, 2000);
 assert.ok(!r.isError && /\| sector \| quadrant \|/.test(text(r)) && /NIFTY|IT|Bank/.test(text(r)), 'sector rotation should list the sectors');
