@@ -35,6 +35,7 @@ const { INVESTING_IDS, equityPanditHistory, investingHistory } = await import('.
 const { compareCloses } = await import('../src/dataCheck.ts');
 const { volCone } = await import('../src/volCone.ts');
 const { correlationMatrix } = await import('../src/correlation.ts');
+const { marketBrief } = await import('../src/marketBrief.ts');
 type ConfluenceHistory = import('../src/confluence/history.ts').ConfluenceHistory;
 
 const SERVER_URL = (process.env.GLINTICK_SERVER_URL ?? '').trim().replace(/\/+$/, '');
@@ -582,6 +583,43 @@ Use before relying on a recent price move, or when a move looks wrong. NSE stock
           c.differing.length ? `\n| date | Yahoo | EquityPandit | difference |\n|---|---|---|---|\n${c.differing.map((d) => `| ${d.date} | ${n2(d.primary)} | ${n2(d.reference)} | ${d.pct > 0 ? '+' : ''}${d.pct}% |`).join('\n')}` : '',
           '\nEquityPandit data is used with permission.',
         ].filter(Boolean).join('\n'),
+      );
+    },
+  );
+
+  server.registerTool(
+    'glintick_market_brief',
+    {
+      title: 'Market brief (cited)',
+      description: `A short cited brief on the Indian market: the Nifty 50's move, regime, daily/weekly/monthly trend, breadth today and over time, the global backdrop and the leading and lagging sectors. Every sentence lists the numbered facts it uses, and the facts are returned too.
+Use for "how is the market looking?", "give me the big picture". It describes where the market stands, not where it is going. ${NOT_ADVICE}`,
+      inputSchema: z.strictObject({ include_breadth_history: z.boolean().default(false).describe('Add breadth over the last 120 sessions (about 50 more data requests)'), response_format: FORMAT }),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    async ({ include_breadth_history, response_format }) => {
+      const io = confluenceIO();
+      const nifty = await buildConfluence('^NSEI', { ...io, news: async () => [] }, { simulate: false, backtest: false });
+      const bench = (await indexHistory('^NSEI', 1)) ?? (await daily('^NSEI').catch(() => [] as Candle[]));
+      const rotation: import('../src/rotation.ts').SectorRotation[] = [];
+      for (const s of INDIA_SECTORS) {
+        const c = (await indexHistory(s.symbol, 1)) ?? (await daily(s.symbol).catch(() => [] as Candle[]));
+        const r = sectorRotation(s.symbol, s.label, c, bench);
+        if (r) rotation.push(r);
+      }
+      let breadth: import('../src/breadthHistory.ts').BreadthHistory | null = null;
+      if (include_breadth_history) {
+        const members: Candle[][] = [];
+        for (let i = 0; i < NIFTY50.length; i += 6) members.push(...(await Promise.all(NIFTY50.slice(i, i + 6).map((m) => io.history!(m).catch(() => [] as Candle[])))));
+        breadth = breadthHistory(members, (await io.history!('^NSEI').catch(() => [] as Candle[])), { sessions: 120 });
+      }
+      const b = marketBrief(nifty, rotation, breadth);
+      return reply(response_format, b as unknown as Record<string, unknown>, () =>
+        [
+          '## Market brief: India',
+          `\n${b.sentences.map((x) => `${x.text} [${x.cites.join('][')}]`).join(' ')}`,
+          `\n**Facts:**\n${b.facts.map((f) => `[${f.id}] ${f.text}`).join('\n')}`,
+          `\n_${NOT_ADVICE}_`,
+        ].join('\n'),
       );
     },
   );
