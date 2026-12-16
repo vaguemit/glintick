@@ -169,19 +169,27 @@ export async function fetchAiNarrative(
   return call<{ sentences: { text: string; cites: number[] }[]; model: string }>('/narrative', { method: 'POST', body }, 60_000);
 }
 
+/** GET from the configured server, or in the browser preview from the local one that proxies prices. */
+async function getFromServer<T>(path: string, timeoutMs = 30_000): Promise<T> {
+  if (cfg) return call<T>(path, {}, timeoutMs);
+  if (needsWebProxy) {
+    const res = await fetch(`http://localhost:8787${path}`, { signal: AbortSignal.timeout(timeoutMs) });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error((json as { error?: string }).error ?? `Server answered ${res.status}`);
+    return json as T;
+  }
+  throw new Error('No server set');
+}
+
 /** Daily history of an NSE index from the server (Investing.com, up to 10 years). */
 export async function fetchIndexHistory(symbol: string, years = 2): Promise<Candle[]> {
-  const path = `/indices/history?symbol=${encodeURIComponent(symbol)}&years=${years}`;
-  let r: { candles?: Candle[] };
-  if (cfg) r = await call<{ candles: Candle[] }>(path, {}, 30_000);
-  else if (needsWebProxy) {
-    // Browser preview without a configured server: the local server that proxies prices serves it too.
-    const res = await fetch(`http://localhost:8787${path}`, { signal: AbortSignal.timeout(30_000) });
-    if (!res.ok) throw new Error(`Index history: HTTP ${res.status}`);
-    r = await res.json();
-  } else throw new Error('No server set');
+  const r = await getFromServer<{ candles?: Candle[] }>(`/indices/history?symbol=${encodeURIComponent(symbol)}&years=${years}`);
   return Array.isArray(r.candles) ? r.candles : [];
 }
 
-/** Whether index history can come from a Glintick server right now (configured, or the browser preview's local one). */
+/** Yahoo's recent closes checked against EquityPandit, for an NSE stock. */
+export async function fetchDataCheck(symbol: string): Promise<{ verdict: 'match' | 'offset' | 'mismatch' | 'no-overlap'; sentence: string; overlap: number }> {
+  return getFromServer(`/datacheck?symbol=${encodeURIComponent(symbol)}`, 45_000);
+}
+
 export const indexHistoryAvailable = () => Boolean(cfg) || needsWebProxy;
