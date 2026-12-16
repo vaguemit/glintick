@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { indiaSession, label } from '../../market';
 import { TAPE_SYMBOLS, useAppStore } from '../../store';
 import { useCloud } from '../../cloud/CloudProvider';
+import { ProxyBanner } from '../../ProxyBanner';
 import { C, EmptyState, FONT, Icon, IconName, IconButton, Press, Status, T, TickerTape, num, s } from '../../ui';
 
 /** IST clock that advances on the minute instead of freezing at first render. */
@@ -67,6 +68,7 @@ export default function TabsLayout() {
       </View>
 
       <TickerTape items={tapeItems} onPress={openStock} />
+      <ProxyBanner />
 
       {toast ? (
         <View
