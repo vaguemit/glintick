@@ -30,6 +30,7 @@ const { ruleNarrative } = await import('../src/confluence/narrative.ts');
 const { scorecardSentence } = await import('../src/confluence/scorecard.ts');
 const { sectorRotation, rotationSentence } = await import('../src/rotation.ts');
 const { scanConfluence } = await import('../src/confluence/scan.ts');
+const { breadthHistory } = await import('../src/breadthHistory.ts');
 const { INVESTING_IDS, investingHistory } = await import('./history-sources.ts');
 type ConfluenceHistory = import('../src/confluence/history.ts').ConfluenceHistory;
 
@@ -460,6 +461,41 @@ In a 10-year test the score did NOT predict returns: present the ranking as a de
           `\n**Track record:** ${scorecardSentence()}`,
           `\n_${NOT_ADVICE}_`,
         ].filter(Boolean).join('\n'),
+      );
+    },
+  );
+
+  server.registerTool(
+    'glintick_breadth_history',
+    {
+      title: 'Nifty 50 breadth history',
+      description: `How broad the Nifty 50's moves have been: the share of its stocks above their 50-day and 200-day averages, and the advance/decline line (running total of rising minus falling stocks), over recent sessions, from each member's daily closes.
+Use for "is the rally broad?", "how many Nifty stocks are above their 200-day average?", "is participation improving?". ${NOT_ADVICE}`,
+      inputSchema: z.strictObject({
+        sessions: z.number().int().min(20).max(250).default(120).describe('How many recent sessions to cover'),
+        response_format: FORMAT,
+      }),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    async ({ sessions, response_format }) => {
+      const io = confluenceIO();
+      const index = await io.history!('^NSEI').catch(() => [] as Candle[]);
+      if (!index.length) throw new Error('Could not load the Nifty 50 history right now. Try again in a moment.');
+      const members: Candle[][] = [];
+      for (let i = 0; i < NIFTY50.length; i += 6) members.push(...(await Promise.all(NIFTY50.slice(i, i + 6).map((m) => io.history!(m).catch(() => [] as Candle[])))));
+      const h = breadthHistory(members, index, { sessions });
+      const every = Math.max(1, Math.round(h.points.length / 12));
+      const rows = h.points.filter((_, i) => i % every === 0 || i === h.points.length - 1);
+      const pc = (x: number | null) => (x == null ? '—' : `${x}%`);
+      return reply(response_format, h as unknown as Record<string, unknown>, () =>
+        [
+          `## Nifty 50 breadth, last ${h.points.length} sessions (${h.members} stocks)`,
+          `\n${h.sentence}`,
+          '\n| date | above 50-day | above 200-day | rising | falling | A/D line |',
+          '|---|---|---|---|---|---|',
+          ...rows.map((p) => `| ${p.date} | ${pc(p.above50)} | ${pc(p.above200)} | ${p.advancing} | ${p.declining} | ${p.adLine} |`),
+          `\n_${NOT_ADVICE}_`,
+        ].join('\n'),
       );
     },
   );
