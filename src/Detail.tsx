@@ -62,6 +62,7 @@ import { VolConePanel } from './VolConePanel';
 import { ModelPanel } from './ModelPanel';
 import { SeasonalityPanel } from './SeasonalityPanel';
 import { DrawdownPanel } from './DrawdownPanel';
+import { BehaviourPanel } from './BehaviourPanel';
 import { fetchLiveQuotes } from './server';
 import { fromWire, liveStream } from './stream';
 import { useRouter } from 'expo-router';
@@ -547,6 +548,8 @@ function Technicals({ daily, snap, insights, width }: { daily: Candle[]; snap: S
       <SeasonalityPanel symbol={snap.symbol} width={width} />
 
       <DrawdownPanel symbol={snap.symbol} width={width} />
+
+      <BehaviourPanel symbol={snap.symbol} />
 
       <Panel title="Moving averages" right={cross.recentCross !== 'none' ? <Text style={{ color: cross.recentCross === 'golden' ? C.up : C.down, fontSize: 11, fontWeight: '800' }}>{cross.recentCross.toUpperCase()} CROSS</Text> : undefined}>
         <StatGrid cols={1} items={[ma('SMA 20', s20), ma('SMA 50', s50), ma('SMA 200', s200)]} />
