@@ -9,7 +9,8 @@ import type { Candle } from './api';
 import { SERVER_HISTORY_INDICES } from './market';
 import { seasonality, type Seasonality } from './seasonality';
 import { fetchIndexHistory, indexHistoryAvailable } from './server';
-import { C, FONT, Loading, Panel, s } from './ui';
+import { MonthGrid } from './MonthGrid';
+import { C, FONT, Loading, Panel, Seg, s } from './ui';
 
 export async function loadSeasonalityCandles(symbol: string): Promise<{ candles: Candle[]; source: string }> {
   if ((SERVER_HISTORY_INDICES as readonly string[]).includes(symbol) && indexHistoryAvailable()) {
@@ -50,6 +51,7 @@ export function SeasonalityChart({ data, width, month }: { data: Seasonality; wi
 
 export function SeasonalityPanel({ symbol, width, title = 'Seasonality' }: { symbol: string; width: number; title?: string }) {
   const [state, setState] = useState<{ key: string; value: Seasonality | null; source?: string } | null>(null);
+  const [view, setView] = useState<'avg' | 'grid'>('avg');
   useEffect(() => {
     let live = true;
     loadSeasonalityCandles(symbol)
@@ -69,7 +71,8 @@ export function SeasonalityPanel({ symbol, width, title = 'Seasonality' }: { sym
         <Text style={s.dim}>Not enough monthly history for seasonality.</Text>
       ) : (
         <>
-          <SeasonalityChart data={v} width={width} month={month} />
+          <Seg options={[['avg', 'By month'], ['grid', 'Every month']] as const} value={view} onChange={setView} style={{ marginBottom: 8 }} />
+          {view === 'avg' ? <SeasonalityChart data={v} width={width} month={month} /> : <MonthGrid history={v.history} width={width} />}
           <Text style={[s.dim, { lineHeight: 18, marginTop: 6 }]}>{v.sentence}</Text>
           <Text style={[s.faint, { marginTop: 4 }]}>{`Average return per calendar month · source: ${state?.source}`}</Text>
         </>
