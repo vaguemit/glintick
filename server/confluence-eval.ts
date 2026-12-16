@@ -27,6 +27,7 @@ const { breadthStream, combineStreams, globalStream, trendStream } = await impor
 const { SECTOR_INDEX, GLOBAL_SYMBOLS } = await import('../src/confluence/build.ts');
 const { INVESTING_IDS, SourceBlocked, equityPanditHistory, investingHistory, repairWithReference } = await import('./history-sources.ts');
 const { rangeCalibration } = await import('../src/confluence/calibration.ts');
+const { timeframeAlignment } = await import('../src/confluence/timeframes.ts');
 type Candle = import('../src/api.ts').Candle;
 type StreamReading = import('../src/confluence/types.ts').StreamReading;
 
@@ -205,6 +206,8 @@ type Row = {
   streams: Record<string, number>; fwd: Record<number, number>; excess: Record<number, number>;
   /** Reference signals for checking the harness: past 20-day return, 12-month return skipping the last month. */
   past20: number; mom12_1?: number;
+  /** Coherence 0..100 and the daily/weekly/monthly trend direction on this date. */
+  coherence: number; tf: string;
 };
 const rows: Row[] = [];
 const marketRows: { date: string; regime: number; global: number; avgScore: number; fwd: Record<number, number> }[] = [];
@@ -285,7 +288,8 @@ for (let di = LOOKBACK; di < nifty.dates.length; di += STEP) {
     for (const r of [trendR, regimeR, breadthR, globalR]) if (r.available) streams[r.key] = r.score;
     const past20 = (c.c / s.candles[i - 20].c - 1) * 100;
     const mom12_1 = i >= 252 ? (s.candles[i - 21].c / s.candles[i - 252].c - 1) * 100 : undefined;
-    dayRows.push({ date, sym, score: summary.score, dir: summary.direction, streams, fwd, excess: {}, past20, mom12_1 });
+    const tf = timeframeAlignment(s.candles.slice(Math.max(0, i + 1 - 520), i + 1)).direction;
+    dayRows.push({ date, sym, score: summary.score, dir: summary.direction, streams, fwd, excess: {}, past20, mom12_1, coherence: summary.coherence.value, tf });
   }
   if (dayRows.length < 10) continue;
   // Excess = stock's forward return minus the average of the universe on the same date.
@@ -420,8 +424,25 @@ for (const y of [...new Set(dates.map((d) => d.slice(0, 4)))]) {
   });
   if (yi.length) console.log(`   ${y}   IC ${f(mean(yi), 3).padStart(6)}   top−bottom ${pct(mean(ys)).padStart(7)}   (${yi.length} dates)`);
 }
-// ---- 7. calibration of the simulated 30-day range, plain vs volatility-matched
-console.log(`\n7. Simulated 30-day range: how often the real price landed inside it (every 20 sessions, all stocks)`);
+// ---- 7. do coherence and timeframe alignment add anything?
+console.log(`\n7. Coherence and timeframes (${H}-day return vs the other stocks that day)`);
+const groupLine = (label: string, rs: Row[]) => {
+  const ex = rs.map((r) => r.excess[H]).filter((x): x is number => x != null);
+  if (ex.length < 30) return console.log(`   ${label.padEnd(34)} ${String(ex.length).padStart(6)} readings   (too few)`);
+  const m = mean(ex);
+  const t = m / (sd(ex) / Math.sqrt(ex.length / Math.max(1, nonOverlap)));
+  console.log(`   ${label.padEnd(34)} ${String(ex.length).padStart(6)} readings   vs others ${pct(m)}   t ${f(t, 1).padStart(5)} (overlap-adjusted)`);
+};
+for (const dir of ['bullish', 'bearish']) {
+  groupLine(`${dir}, coherence 50+ (A/B)`, rows.filter((r) => r.dir === dir && r.coherence >= 50));
+  groupLine(`${dir}, coherence under 50 (C/D)`, rows.filter((r) => r.dir === dir && r.coherence < 50));
+}
+for (const tf of ['up', 'mixed', 'down']) groupLine(`timeframes ${tf}`, rows.filter((r) => r.tf === tf));
+groupLine('bullish and all timeframes up', rows.filter((r) => r.dir === 'bullish' && r.tf === 'up' && r.coherence >= 50));
+groupLine('bearish and all timeframes down', rows.filter((r) => r.dir === 'bearish' && r.tf === 'down' && r.coherence >= 50));
+
+// ---- 8. calibration of the simulated 30-day range, plain vs volatility-matched
+console.log(`\n8. Simulated 30-day range: how often the real price landed inside it (every 20 sessions, all stocks)`);
 console.log('   (a calibrated range holds it ~90% of the time in the 5–95% band and ~50% in the 25–75% band)');
 for (const volMatch of [false, true]) {
   let tests = 0, in90 = 0, in50 = 0, below = 0, above = 0;
