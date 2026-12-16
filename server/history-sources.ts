@@ -185,3 +185,58 @@ export function repairWithReference(base: Candle[], ref: Candle[], tol = 0.004):
   }
   return { candles: out, repaired, overlap };
 }
+
+/**
+ * Puts raw EquityPandit candles on the same split- and demerger-adjusted basis as Yahoo, while
+ * keeping EquityPandit's own prices and volume between corporate actions. The ratio Yahoo/EquityPandit
+ * is flat except where a split, bonus or demerger happened; a centred 5-day median of it is walked
+ * from newest to oldest and a new factor starts only where it moves by more than `step`. Each bar is
+ * scaled by its factor relative to the newest one (volume the other way), so recent prices are exact
+ * EquityPandit prices. Bars before Yahoo's overlap keep the oldest factor found.
+ */
+export function adjustForSplits(raw: Candle[], adjusted: Candle[], step = 0.02): { candles: Candle[]; actions: string[] } {
+  const yBy = new Map(adjusted.map((c) => [candleDate(c.t), c]));
+  const cs = [...raw].sort((a, b) => a.t - b.t);
+  const r: (number | null)[] = cs.map((c) => {
+    const y = yBy.get(candleDate(c.t));
+    return y && c.c > 0 ? y.c / c.c : null;
+  });
+  const smooth: (number | null)[] = r.map((_, i) => {
+    const w: number[] = [];
+    for (let k = Math.max(0, i - 2); k <= Math.min(r.length - 1, i + 2); k++) if (r[k] != null) w.push(r[k]!);
+    return r[i] != null && w.length >= 3 ? median(w) : null;
+  });
+  const factor = new Array<number>(cs.length).fill(NaN);
+  const actions: string[] = [];
+  let f: number | null = null;
+  for (let i = cs.length - 1; i >= 0; i--) {
+    const m = smooth[i];
+    if (m != null) {
+      if (f == null) f = m;
+      else if (Math.abs(m / f - 1) > step) {
+        actions.push(candleDate(cs[i + 1].t));
+        f = m;
+      }
+    }
+    if (f != null) factor[i] = f;
+  }
+  if (f == null) return { candles: cs, actions: [] };
+  // Bars newer than the last overlap (none usually) take the newest factor.
+  for (let i = cs.length - 1; i >= 0 && !Number.isFinite(factor[i]); i--) factor[i] = factor.findLast((x) => Number.isFinite(x))!;
+  // Each stretch between corporate actions gets the median of its own daily ratios, so day-to-day
+  // noise between the two sources averages out instead of leaking into the scale.
+  for (let i = 0; i < cs.length; ) {
+    let j = i;
+    while (j + 1 < cs.length && factor[j + 1] === factor[i]) j++;
+    const rs = r.slice(i, j + 1).filter((x): x is number => x != null);
+    const m = rs.length ? median(rs) : factor[i];
+    for (let k = i; k <= j; k++) factor[k] = m;
+    i = j + 1;
+  }
+  const newest = factor[cs.length - 1];
+  const out = cs.map((c, i) => {
+    const k = factor[i] / newest;
+    return { t: c.t, o: c.o * k, h: c.h * k, l: c.l * k, c: c.c * k, v: k > 0 ? c.v / k : c.v };
+  });
+  return { candles: out, actions: actions.reverse() };
+}
