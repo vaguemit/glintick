@@ -112,6 +112,16 @@ for (const b of [...baselines].sort((a, z) => Math.abs(z.ic) - Math.abs(a.ic))) 
   console.log(`  ${b.feature.padEnd(12)} IC ${f(b.ic).padStart(6)}  t ${f(b.icT, 1).padStart(5)}  spread ${pct(b.spread)}`);
 }
 
+// ---- other horizons, same method, so the record is not only about one holding period
+const otherHorizons: { horizon: number; dates: number; ic: number; icT: number; spread: number }[] = [];
+for (const h of [5, 60].filter((x) => x !== H)) {
+  const p = buildPanel(stocks, index, h).panel;
+  const c = scorePredictions(walkForward(p, { horizon: h, minTrainDates: MIN_TRAIN, refitEvery: REFIT, lambda: LAMBDA }).predictions, h);
+  otherHorizons.push({ horizon: h, dates: c.dates, ic: c.ic, icT: c.icT, spread: c.spread });
+}
+console.log('\n## Other horizons (out of sample)');
+for (const o of otherHorizons) console.log(`  ${String(o.horizon).padStart(2)} days: IC ${f(o.ic)}  t ${f(o.icT, 1)}  spread ${pct(o.spread)} (${o.dates} dates)`);
+
 // ---- the final model, fitted on everything, for live readings
 const X: number[][] = [];
 const y: number[] = [];
@@ -143,6 +153,7 @@ const trained = {
     byYear: card.byYear.map((b) => ({ year: b.year, ic: round(b.ic), spread: round(b.spread, 3), dates: b.dates })),
   },
   baselines: baselines.map((b) => ({ feature: b.feature, ic: round(b.ic), icT: round(b.icT, 2) })),
+  otherHorizons: otherHorizons.map((o) => ({ horizon: o.horizon, dates: o.dates, ic: round(o.ic), icT: round(o.icT, 2), spread: round(o.spread, 3) })),
 };
 if (DRY) {
   console.log('\n--dry: nothing written.');
