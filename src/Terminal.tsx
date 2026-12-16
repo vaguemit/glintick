@@ -240,6 +240,15 @@ export default function Terminal({ symbol, onSymbol, onExit }: { symbol: string;
         </View>
       ))}
       {range ? <Text style={[MONO, { color: C.faint, fontSize: T.label, lineHeight: 15, marginTop: 6 }]}>{range}</Text> : null}
+      {r.calibration ? (
+        <View style={{ marginTop: 6 }}>
+          <View style={[s.between, { paddingVertical: 2 }]}>
+            <Text style={[MONO, { color: C.dim, fontSize: T.caption }]}>HELD IN 90% BAND</Text>
+            <Text style={[num, { color: r.calibration.inside90 >= 85 && r.calibration.inside90 <= 95 ? C.up : C.amber, fontSize: T.caption }]}>{`${r.calibration.inside90}% of ${r.calibration.tests}`}</Text>
+          </View>
+          <Text style={[MONO, { color: C.faint, fontSize: T.label, lineHeight: 15 }]}>{r.calibration.sentence}</Text>
+        </View>
+      ) : null}
     </Box>
   ) : null;
 
