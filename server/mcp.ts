@@ -149,6 +149,7 @@ function confluenceMarkdown(r: ConfluenceResult, hist?: ConfluenceHistory | null
     `${money(r.price, c)} ${pctS(r.changePct)} today · as of ${r.asOf.slice(0, 16).replace('T', ' ')} UTC`,
     `\n**${r.summary.headline}** Confluence score **${r.summary.score}/100** (${r.summary.aligned} of ${r.summary.of} available streams aligned; 50 = no edge).`,
     `**Coherence ${r.summary.coherence.grade}** (${r.summary.coherence.value}/100): ${r.summary.coherence.sentence}`,
+    r.timeframes?.readings.length ? `**Timeframes:** ${r.timeframes.sentence} ${r.timeframes.readings.map((t) => `${t.timeframe}: ${t.detail}.`).join(' ')}` : '',
     '\n| stream | reading | score | why |',
     '|---|---|---|---|',
     ...r.streams.map((x) => `| ${x.label} | ${x.available ? x.direction : 'no data'} | ${x.available ? signed(x.score) : '—'} | ${cell(x.reason)} |`),
@@ -374,7 +375,7 @@ Streams:
 - Market regime: is the benchmark (Nifty 50 for Indian stocks, S&P 500 for US) trending up/down or range-bound, and is volatility (India VIX / VIX) calm or stressed
 - Breadth & sector: how many Nifty 50 stocks are rising, how the stock's sector index (e.g. NIFTY IT) is doing, and the stock vs its index today
 - Global backdrop: S&P 500, Asian markets, crude oil, US 10-year yield, dollar index and (for India) the rupee
-Also returns coherence (how strongly the streams agree, graded A–D, not just how many), a short summary in which every sentence cites numbered facts, a simulated 30-trading-day price range (resampling the stock's own past daily moves, when simulate is true), a small historical check, optionally the price-based score over the last 180 sessions (history: true), and the score's 10-year track record: in that test it did NOT predict returns, so present it as a description of today, never a forecast.
+Also returns coherence (how strongly the streams agree, graded A–D, not just how many), the trend on the daily, weekly and monthly charts and whether they agree, a short summary in which every sentence cites numbered facts, a simulated 30-trading-day price range (resampling the stock's own past daily moves, when simulate is true), a small historical check, optionally the price-based score over the last 180 sessions (history: true), and the score's 10-year track record: in that test it did NOT predict returns, so present it as a description of today, never a forecast.
 Streams with missing data are shown as "no data" and not counted.
 Use for "is everything lining up for Infosys?", "do the signals agree on TCS?", "what's the overall picture for AAPL?". It reports agreement, not a prediction. ${NOT_ADVICE}`,
       inputSchema: z.strictObject({
