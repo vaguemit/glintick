@@ -207,6 +207,10 @@ test('narrative: rules narrative cites real facts in every sentence and never gi
   assert.ok(n.facts.some((f) => f.kind === 'headline' && f.link === 'https://example.com/a'));
   assert.ok(n.facts.some((f) => f.kind === 'scorecard'));
   assert.ok(n.sentences.at(-1)!.text.includes('did not predict returns'));
+  // Timeframes, when present, are a fact and get a sentence.
+  const tf = n.facts.find((f) => f.kind === 'timeframes');
+  assert.ok(tf && /^Timeframes: /.test(tf.text));
+  assert.ok(n.sentences.some((x) => x.cites.includes(tf.id)));
 });
 
 test('narrative: facts include the history when it is loaded', async () => {

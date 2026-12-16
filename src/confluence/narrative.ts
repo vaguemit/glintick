@@ -10,7 +10,7 @@ import { rangeSentence } from './montecarlo';
 import { scorecardSentence } from './scorecard';
 import type { ConfluenceResult, StreamReading } from './types';
 
-export type NarrativeFactKind = 'summary' | 'coherence' | 'stream' | 'headline' | 'regime' | 'range' | 'history' | 'scorecard';
+export type NarrativeFactKind = 'summary' | 'coherence' | 'timeframes' | 'stream' | 'headline' | 'regime' | 'range' | 'history' | 'scorecard';
 export type NarrativeFact = { id: number; kind: NarrativeFactKind; text: string; source?: string; link?: string };
 export type NarrativeSentence = { text: string; cites: number[] };
 export type Narrative = { sentences: NarrativeSentence[]; facts: NarrativeFact[]; method: 'rules' | 'llm'; model?: string };
@@ -28,6 +28,8 @@ export function narrativeFacts(r: ConfluenceResult, history?: ConfluenceHistory 
   const sm = r.summary;
   facts.push({ kind: 'summary', text: `${dropDot(sm.headline)}. Confluence score ${sm.score} of 100 (50 means no edge).` });
   facts.push({ kind: 'coherence', text: `Coherence ${sm.coherence.value} of 100, grade ${sm.coherence.grade}: ${sm.coherence.sentence}` });
+  if (r.timeframes?.readings.length)
+    facts.push({ kind: 'timeframes', text: `Timeframes: ${r.timeframes.sentence} ${r.timeframes.readings.map((t) => `${t.timeframe[0].toUpperCase()}${t.timeframe.slice(1)}: ${t.detail}.`).join(' ')}` });
   for (const st of r.streams) {
     facts.push({ kind: 'stream', text: st.available ? `${st.label}: ${st.direction} (${signed(st.score)}). ${st.reason}` : `${st.label}: no data. ${st.reason}` });
   }
@@ -77,6 +79,7 @@ export function ruleNarrative(r: ConfluenceResult, history?: ConfluenceHistory |
   } else {
     add('No stream reads clearly bullish or bearish today.', summaryId);
   }
+  if (r.timeframes?.readings.length) add(r.timeframes.sentence, idOf(facts, (f) => f.kind === 'timeframes'));
   add(`Coherence is ${sm.coherence.grade} (${sm.coherence.value} of 100): ${sm.coherence.sentence[0].toLowerCase()}${sm.coherence.sentence.slice(1)}`, idOf(facts, (f) => f.kind === 'coherence'));
   if (history?.stabilitySentence) add(history.stabilitySentence, idOf(facts, (f) => f.kind === 'history'));
   add('In a 10-year test the score did not predict returns, so it describes today rather than forecasting.', idOf(facts, (f) => f.kind === 'scorecard'));
