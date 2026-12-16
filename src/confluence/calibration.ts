@@ -25,7 +25,7 @@ export type RangeCalibration = {
 
 const r1 = (x: number) => Math.round(x * 10) / 10;
 
-export function rangeCalibration(candles: Candle[], opts?: { days?: number; step?: number; paths?: number; lookbackDays?: number }): RangeCalibration | null {
+export function rangeCalibration(candles: Candle[], opts?: { days?: number; step?: number; paths?: number; lookbackDays?: number; volMatch?: boolean }): RangeCalibration | null {
   const days = opts?.days ?? 30;
   const step = Math.max(1, opts?.step ?? 5);
   const paths = opts?.paths ?? 1000;
@@ -39,7 +39,7 @@ export function rangeCalibration(candles: Candle[], opts?: { days?: number; step
   let upPred = 0;
   let upReal = 0;
   for (let i = lookback; i + days < closes.length; i += step) {
-    const sim = monteCarloRange(closes.slice(0, i + 1), { days, paths, lookbackDays: lookback, seed: i });
+    const sim = monteCarloRange(closes.slice(0, i + 1), { days, paths, lookbackDays: lookback, seed: i, volMatch: opts?.volMatch });
     if (!sim) continue;
     const real = closes[i + days].c;
     const { p5, p25, p75, p95 } = sim.percentiles;
