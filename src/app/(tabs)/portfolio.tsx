@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { useOpenStock, useContentWidth } from '../../layout';
+import { CorrelationPanel } from '../../CorrelationPanel';
 import { SearchHit, compact, currencySymbol, fmt, pct, searchSymbols } from '../../api';
 import { WeightedHeatmap } from '../../charts';
 import { ticker } from '../../market';
@@ -198,6 +199,8 @@ export default function PortfolioRoute() {
             )}
           </View>
         </Panel>
+
+        {portfolio.positions.length >= 2 ? <CorrelationPanel symbols={portfolio.positions.map((p) => p.symbol)} width={width - 48} /> : null}
 
         {portfolio.positions.length === 0 ? (
           <Panel title="Holdings">
