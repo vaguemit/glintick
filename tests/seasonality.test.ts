@@ -40,6 +40,7 @@ test('every January up 2%, every other month flat: January stands out and the se
   assert.ok(s.months[0].mean > 1.9 && s.months[0].upShare === 1);
   assert.ok(s.months[0].t > 2);
   assert.match(s.sentence, /^Jan has averaged \+2\.\d\d% over 11 years \(up in 100%/);
+  assert.match(s.sentence, /12 months tested/);
   assert.ok(!hasActionWords(s.sentence));
   assert.equal(s.from, 'Feb 2014');
 });

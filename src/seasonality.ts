@@ -71,7 +71,7 @@ export function seasonality(candles: Candle[], now = Date.now() / 1000): Seasona
   let sentence = 'Not enough monthly history for seasonality.';
   if (cur.years >= 3) {
     const sig = Math.abs(cur.t) >= 2;
-    sentence = `${cur.label} has averaged ${cur.mean >= 0 ? '+' : ''}${cur.mean.toFixed(2)}% over ${cur.years} years (up in ${Math.round(cur.upShare * 100)}% of them), against ${allMean >= 0 ? '+' : ''}${allMean.toFixed(2)}% for a typical month. ${sig ? `That difference from zero is unusually consistent (t ${cur.t.toFixed(1)}), though one season's pattern can fade.` : `With ${cur.years} years that is within normal chance (t ${Number.isFinite(cur.t) ? cur.t.toFixed(1) : '—'}).`}`;
+    sentence = `${cur.label} has averaged ${cur.mean >= 0 ? '+' : ''}${cur.mean.toFixed(2)}% over ${cur.years} years (up in ${Math.round(cur.upShare * 100)}% of them), against ${allMean >= 0 ? '+' : ''}${allMean.toFixed(2)}% for a typical month. ${sig ? `That looks consistent (t ${cur.t.toFixed(1)}), but with 12 months tested one or two will look this strong by chance alone, and seasonal patterns can fade.` : `With ${cur.years} years that is within normal chance (t ${Number.isFinite(cur.t) ? cur.t.toFixed(1) : '—'}).`}`;
   }
   const first = history[0], last = history[history.length - 1];
   return {
