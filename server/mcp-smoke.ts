@@ -29,7 +29,7 @@ async function call(name: string, args: Record<string, unknown>, show = 600) {
 
 const { tools } = await client.listTools();
 console.log('tools:', tools.map((t) => t.name).join(', '));
-assert.equal(tools.length, 17);
+assert.equal(tools.length, 18);
 for (const t of tools) assert.ok(t.description && t.annotations, `${t.name} needs a description and annotations`);
 
 let r = await call('glintick_search_symbols', { query: 'HDFC Bank', limit: 3 });
@@ -58,6 +58,9 @@ assert.ok(!r.isError && /\| # \| symbol \| score \|/.test(text(r)) && /did not p
 
 r = await call('glintick_breadth_history', { sessions: 40 }, 1200);
 assert.ok(!r.isError && /above 50-day/.test(text(r)) && /members are above/.test(text(r)), 'breadth history should report the shares');
+
+r = await call('glintick_data_check', { symbol: 'TCS.NS' }, 600);
+assert.ok(!r.isError && /## Price check: TCS\.NS/.test(text(r)), 'data check should compare TCS closes');
 
 r = await call('glintick_sector_rotation', {}, 2000);
 assert.ok(!r.isError && /\| sector \| quadrant \|/.test(text(r)) && /NIFTY|IT|Bank/.test(text(r)), 'sector rotation should list the sectors');
