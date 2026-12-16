@@ -154,7 +154,7 @@ function confluenceMarkdown(r: ConfluenceResult, hist?: ConfluenceHistory | null
     '|---|---|---|---|',
     ...r.streams.map((x) => `| ${x.label} | ${x.available ? x.direction : 'no data'} | ${x.available ? signed(x.score) : '—'} | ${cell(x.reason)} |`),
     r.regime ? `\n**Market regime:** ${r.regime.description}` : '',
-    range ? `\n**Simulated range:** ${range}` : '',
+    range ? `\n**Simulated range:** ${range}${r.calibration ? ` ${r.calibration.sentence}` : ''}` : '',
     btLine ? `\n${btLine}` : '',
     evidence.length ? `\n**Headlines behind the news reading:**\n${evidence.map((e) => `- ${e.text}${e.source ? ` (${e.source})` : ''}`).join('\n')}` : '',
     hist && hist.points.length >= 2 ? historyMarkdown(hist) : '',
