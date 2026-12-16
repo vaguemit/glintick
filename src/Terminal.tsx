@@ -15,6 +15,8 @@ import { pickSearchHit } from './market';
 import { useSectorRotation } from './rotationData';
 import { RotationList, RotationMap } from './SectorRotation';
 import { DataCheckLine } from './DataCheckLine';
+import { loadMarketBrief } from './MarketBriefPanel';
+import type { Narrative } from './confluence/narrative';
 import { useAppStore } from './store';
 import { C, FONT, IconButton, T, num, s } from './ui';
 
@@ -82,6 +84,7 @@ const KEYS: [string, string][] = [
   ['R', 'refresh the reading'],
   ['A', 'AI cited summary (needs a server with a Groq key)'],
   ['J / K', 'next / previous stock in your watchlist'],
+  ['M', 'market view: the Nifty 50 with the cited market brief'],
   ['vs X', 'compare with another stock (vs off to stop)'],
   ['?', 'show or hide this list'],
   ['Esc', 'leave the command line, close this list'],
@@ -102,6 +105,19 @@ export default function Terminal({ symbol, onSymbol, onExit }: { symbol: string;
   const [histW, setHistW] = useState(0);
   const [rotW, setRotW] = useState(0);
   const [vs, setVs] = useState<string | null>(null);
+  const [marketLoaded, setMarketLoaded] = useState<{ key: string; status: 'done' | 'error'; n?: Narrative } | null>(null);
+  useEffect(() => {
+    if (symbol !== '^NSEI') return;
+    let live = true;
+    loadMarketBrief()
+      .then((n) => live && setMarketLoaded({ key: symbol, status: 'done', n }))
+      .catch(() => live && setMarketLoaded({ key: symbol, status: 'error' }));
+    return () => {
+      live = false;
+    };
+  }, [symbol]);
+  const market: { status: 'idle' | 'loading' | 'done' | 'error'; n?: Narrative } =
+    symbol !== '^NSEI' ? { status: 'idle' } : marketLoaded && marketLoaded.key === symbol ? marketLoaded : { status: 'loading' };
   const other = useConfluence(vs && vs !== symbol ? vs : '');
   const rotation = useSectorRotation(reading.status === 'done');
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
@@ -179,11 +195,12 @@ export default function Terminal({ symbol, onSymbol, onExit }: { symbol: string;
       else if (k === 'a') void story.writeAi();
       else if (k === 'j') step(1);
       else if (k === 'k') step(-1);
+      else if (k === 'm') onSymbol('^NSEI');
       else if (e.key === '?') setHelp((h) => !h);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [reading, story, step]);
+  }, [reading, story, step, onSymbol]);
 
   let range = '';
   if (r?.range) {
@@ -278,12 +295,23 @@ export default function Terminal({ symbol, onSymbol, onExit }: { symbol: string;
     </Box>
   ) : null;
 
-  const summary = story.narrative ? (
+  const marketMode = symbol === '^NSEI';
+  const brief = marketMode && market.status === 'done' && market.n ? (
+    <Box title="MARKET BRIEF · CITED" right="RULES">
+      <CitedNarrative narrative={market.n} mono sourcesOpen />
+    </Box>
+  ) : marketMode && market.status === 'loading' ? (
+    <Box title="MARKET BRIEF">
+      <Text style={[MONO, { color: C.dim, fontSize: T.caption }]}>reading the market…</Text>
+    </Box>
+  ) : null;
+
+  const summary = brief ?? (story.narrative ? (
     <Box title={story.narrative.method === 'llm' ? 'SUMMARY · AI, CITED' : 'SUMMARY · CITED'} right={aiAvailable ? (story.aiStatus === 'loading' ? 'WRITING…' : 'A = AI') : 'RULES'}>
       <CitedNarrative narrative={story.narrative} mono sourcesOpen />
       {story.aiError ? <Text style={[MONO, { color: C.down, fontSize: T.label + 1, marginTop: 4 }]}>{story.aiError}</Text> : null}
     </Box>
-  ) : null;
+  ) : null);
 
   const record = (
     <Box title="TRACK RECORD" right={`${SCORECARD.from.slice(0, 4)}–${SCORECARD.to.slice(0, 4)}`}>
@@ -370,7 +398,7 @@ export default function Terminal({ symbol, onSymbol, onExit }: { symbol: string;
             style={[MONO, { flex: 1, color: C.text, fontSize: T.caption, paddingVertical: 6, outlineStyle: 'none' } as object]}
           />
         </View>
-        {width >= 760 ? <Text style={[MONO, { color: C.faint, fontSize: T.label }]}>/ cmd · R refresh · A ai · J/K list · ? keys</Text> : null}
+        {width >= 760 ? <Text style={[MONO, { color: C.faint, fontSize: T.label }]}>/ cmd · R refresh · A ai · J/K list · M market · ? keys</Text> : null}
         <IconButton name="keyboard-outline" label="Show keyboard shortcuts" onPress={() => setHelp((h) => !h)} size={20} />
       </View>
       {cmdMsg ? <Text style={[MONO, { color: C.dim, fontSize: T.label + 1, paddingHorizontal: 12, paddingTop: 4 }]}>{cmdMsg}</Text> : null}
