@@ -20,6 +20,8 @@ Terminal-style mobile app (Expo / React Native + Expo Router) for NSE, BSE, NYSE
 - **Confluence** (stock page and Claude): five independent readings of a stock, each with its reason and numbers: trend, news sentiment (headlines scored by a finance word list, or by AI on the server), market regime (index trend plus VIX), breadth & sector, and the global backdrop (US, Asia, rupee, crude, yields). It shows how many agree as a 0–100 score, a 30-day price range simulated from the stock's own past moves, and how similar agreement played out over the past two years. Data, not advice.
 - **Accounts & cloud sync** (optional): sign in with an emailed 6-digit code (no password) and your watchlists, portfolio, triggers and currency setting are backed up and kept in step across phones and tablets. New phone? “Sign in to restore” on the first screen brings everything back. Account icon at the top right.
 
+- **Sector rotation** (Markets, terminal and Claude): every NSE sector's relative strength against the Nifty 50 as a map, trend (vs its 50-day average) against momentum (10-session change), with 10-week tails, sorted into leading, weakening, lagging and improving. Index history comes from Investing.com through the Glintick server. A description of the past few weeks, not a forecast.
+
 ## Run & Verify
 ```bash
 npm install
