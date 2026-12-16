@@ -47,7 +47,7 @@ export function correlationMatrix(series: Record<string, Candle[]>, opts?: { ses
   const shared = maps.length ? [...maps[0].keys()].filter((d) => maps.every((m) => m.has(d))).sort().slice(-(sessions + 1)) : [];
   const rets = maps.map((m) => shared.slice(1).map((d, i) => Math.log(m.get(d)! / m.get(shared[i])!)));
   const n = symbols.length;
-  const matrix = symbols.map((_, i) => symbols.map((__, j) => (i === j ? 1 : 0)));
+  const matrix: number[][] = symbols.map((_, i) => symbols.map((__, j) => (i === j ? 1 : 0)));
   const pairs: { a: string; b: string; r: number }[] = [];
   if (shared.length > 20)
     for (let i = 0; i < n; i++)
