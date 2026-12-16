@@ -13,10 +13,14 @@ import { backtestConfluence, breadthStream, combineStreams, globalStream, trendS
 import { CONFLUENCE_DISCLAIMER } from './types';
 import type { ConfluenceBacktest, ConfluenceIO, ConfluenceResult, GlobalInput, Headline, MonteCarloResult, Regime, StreamKey, StreamReading } from './types';
 
-/** Yahoo sector name -> NSE sector index. Banks are "Financial Services" in Yahoo, so they map to NIFTY FIN SERVICE. */
-export const SECTOR_INDEX: Record<string, { symbol: string; label: string }> = {
+/**
+ * Yahoo sector name -> NSE sector index. Banks are "Financial Services" in Yahoo, so they map to
+ * NIFTY FIN SERVICE. `quoteOk: false` marks an index whose Yahoo quote is a different index (Yahoo's
+ * ^CNXFIN is "NIFTY FINSRV25 50"), so its day move is read from daily history instead.
+ */
+export const SECTOR_INDEX: Record<string, { symbol: string; label: string; quoteOk?: false }> = {
   Technology: { symbol: '^CNXIT', label: 'NIFTY IT' },
-  'Financial Services': { symbol: '^CNXFIN', label: 'NIFTY FIN SERVICE' },
+  'Financial Services': { symbol: '^CNXFIN', label: 'NIFTY FIN SERVICE', quoteOk: false },
   Healthcare: { symbol: '^CNXPHARMA', label: 'NIFTY PHARMA' },
   'Consumer Defensive': { symbol: '^CNXFMCG', label: 'NIFTY FMCG' },
   'Consumer Cyclical': { symbol: '^CNXAUTO', label: 'NIFTY AUTO' },
@@ -135,19 +139,26 @@ export async function buildConfluence(symbol: string, io: ConfluenceIO, opts?: {
 
   // ---- breadth & sector
   const sectorMap = sectorName ? SECTOR_INDEX[sectorName] : undefined;
-  const sectorQuote = sectorMap ? q[sectorMap.symbol] : undefined;
+  const sectorQuote = sectorMap && sectorMap.quoteOk !== false ? q[sectorMap.symbol] : undefined;
+  // Daily history of the sector index: its 50-day average, and the day move when the quote can't be used.
+  const sectorDaily = sectorMap ? await io.daily(sectorMap.symbol).catch(orElse<Candle[]>([])) : [];
   const benchQuote = q[bench];
+  let sector: { label: string; changePct: number; vs50dPct?: number; lastClose?: boolean } | undefined;
+  if (sectorMap) {
+    const closes = sectorDaily.map((c) => c.c).filter((c) => finite(c) && c > 0);
+    const n = closes.length;
+    const avg50 = n >= 50 ? closes.slice(-50).reduce((a, b) => a + b, 0) / 50 : undefined;
+    if (sectorQuote && finite(sectorQuote.changePct)) {
+      const ref = sectorQuote.sma50 ?? avg50;
+      sector = { label: sectorMap.label, changePct: sectorQuote.changePct, vs50dPct: ref ? ((sectorQuote.price - ref) / ref) * 100 : undefined };
+    } else if (n >= 2) {
+      sector = { label: sectorMap.label, changePct: (closes[n - 1] / closes[n - 2] - 1) * 100, vs50dPct: avg50 ? (closes[n - 1] / avg50 - 1) * 100 : undefined, lastClose: true };
+    }
+  }
   const breadthReading = safeStream('breadth', () =>
     breadthStream({
       breadth,
-      sector:
-        sectorMap && sectorQuote && finite(sectorQuote.changePct)
-          ? {
-              label: sectorMap.label,
-              changePct: sectorQuote.changePct,
-              vs50dPct: sectorQuote.sma50 ? ((sectorQuote.price - sectorQuote.sma50) / sectorQuote.sma50) * 100 : undefined,
-            }
-          : undefined,
+      sector,
       stockChangePct: finite(snap.changePct) ? snap.changePct : undefined,
       indexChangePct: benchQuote && finite(benchQuote.changePct) ? benchQuote.changePct : undefined,
       indexLabel,

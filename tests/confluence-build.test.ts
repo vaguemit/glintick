@@ -189,3 +189,19 @@ test('confluence: simulate:false omits the range; the default includes it', asyn
   assert.ok(on.range, 'a year of candles is enough to simulate');
   assert.equal(on.range!.days, 30);
 });
+
+test('confluence: banks read NIFTY FIN SERVICE from its daily history, not Yahoo\'s mislabelled ^CNXFIN quote', async () => {
+  // Rising 0.5% a day; the last bar is +1% over the one before.
+  const fin = candles(20000, 0.005, 120);
+  fin[fin.length - 1] = { ...fin[fin.length - 1], c: fin[fin.length - 2].c * 1.01 };
+  const { io } = fakeIO({
+    sector: async () => 'Financial Services',
+    daily: async (symbol) => (symbol === '^CNXFIN' ? fin : symbol === '^NSEI' ? INDEX_DAILY : symbol === '^INDIAVIX' ? VIX_DAILY : STOCK_DAILY),
+  });
+  const r = await buildConfluence('TCS.NS', io, { now: NOW });
+  const breadth = r.streams.find((s) => s.key === 'breadth')!;
+  const sectorLine = breadth.evidence?.find((e) => e.text.startsWith('NIFTY FIN SERVICE'));
+  assert.ok(sectorLine, 'sector evidence is present');
+  assert.equal(sectorLine.text, 'NIFTY FIN SERVICE +1.0% at the last close');
+  assert.match(breadth.reason, /above its 50-day average/);
+});
