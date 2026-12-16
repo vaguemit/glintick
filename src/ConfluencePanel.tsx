@@ -6,7 +6,7 @@ import React, { useState } from 'react';
 import { Linking, Text, View } from 'react-native';
 import { rangeSentence } from './confluence/montecarlo';
 import type { ConfluenceBacktest, ConfluenceResult, StreamReading } from './confluence/types';
-import { CitedNarrative, CoherenceLine, ScoreHistoryChart, TrackRecord, dirColor } from './ConfluenceParts';
+import { CitedNarrative, CoherenceLine, ResonanceLanes, ScoreHistoryChart, TrackRecord, dirColor } from './ConfluenceParts';
 import { useConfluence, useConfluenceHistory, useNarrative } from './confluenceData';
 import { haptic } from './haptics';
 import { useAppStore } from './store';
@@ -224,6 +224,11 @@ export function ConfluencePanel({ symbol }: { symbol: string }) {
             ) : hist.status === 'done' && hist.value ? (
               <>
                 {chartW ? <ScoreHistoryChart history={hist.value} width={chartW} currency={r.currency} /> : null}
+                {chartW ? (
+                  <View style={{ marginTop: 10 }}>
+                    <ResonanceLanes history={hist.value} width={chartW} />
+                  </View>
+                ) : null}
                 {hist.value.stabilitySentence ? <Text style={[s.dim, { lineHeight: 18, marginTop: 6 }]}>{hist.value.stabilitySentence}</Text> : null}
                 <Text style={[s.faint, { lineHeight: 16, marginTop: 4 }]}>{hist.value.note}</Text>
               </>

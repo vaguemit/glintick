@@ -9,7 +9,7 @@ import { fmt, searchSymbols } from './api';
 import { rangeSentence } from './confluence/montecarlo';
 import { SCORECARD } from './confluence/scorecard';
 import type { ConfluenceResult, StreamReading } from './confluence/types';
-import { CitedNarrative, CoherenceLine, ScoreHistoryChart, TrackRecord, dirColor } from './ConfluenceParts';
+import { CitedNarrative, CoherenceLine, ResonanceLanes, ScoreHistoryChart, TrackRecord, dirColor } from './ConfluenceParts';
 import { useConfluence, useConfluenceHistory, useNarrative } from './confluenceData';
 import { pickSearchHit } from './market';
 import { useSectorRotation } from './rotationData';
@@ -211,6 +211,11 @@ export default function Terminal({ symbol, onSymbol, onExit }: { symbol: string;
       {hist.status === 'done' && hist.value ? (
         <>
           {histW ? <ScoreHistoryChart history={hist.value} width={histW} currency={r?.currency} /> : null}
+          {histW ? (
+            <View style={{ marginTop: 8 }}>
+              <ResonanceLanes history={hist.value} width={histW} />
+            </View>
+          ) : null}
           <Text style={[MONO, { color: C.faint, fontSize: T.label, lineHeight: 15, marginTop: 6 }]}>{hist.value.note}</Text>
         </>
       ) : hist.status === 'error' ? (
