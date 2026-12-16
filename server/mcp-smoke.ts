@@ -29,7 +29,7 @@ async function call(name: string, args: Record<string, unknown>, show = 600) {
 
 const { tools } = await client.listTools();
 console.log('tools:', tools.map((t) => t.name).join(', '));
-assert.equal(tools.length, 26);
+assert.equal(tools.length, 27);
 for (const t of tools) assert.ok(t.description && t.annotations, `${t.name} needs a description and annotations`);
 
 let r = await call('glintick_search_symbols', { query: 'HDFC Bank', limit: 3 });
@@ -73,6 +73,9 @@ assert.ok(!r.isError && /Streaks\./.test(text(r)) && /Opening gaps\./.test(text(
 
 r = await call('glintick_vix_regime', {}, 900);
 assert.ok(!r.isError && /India VIX and the next 20 sessions/.test(text(r)) && /\(now\)/.test(text(r)), 'VIX study should place today');
+
+r = await call('glintick_return_distribution', { symbol: 'SBIN.NS' }, 900);
+assert.ok(!r.isError && /Daily moves: SBIN\.NS/.test(text(r)) && /beyond 3σ/.test(text(r)), 'distribution should compare with a bell curve');
 
 r = await call('glintick_breadth_history', { sessions: 40 }, 1200);
 assert.ok(!r.isError && /above 50-day/.test(text(r)) && /members are above/.test(text(r)), 'breadth history should report the shares');
